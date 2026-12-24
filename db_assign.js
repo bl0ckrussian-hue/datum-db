@@ -1,18 +1,54 @@
 /* ============================================================================
- * DATUM ((주)해송홀딩스) — 배정 DB 열람(30일/720시간) · 모바일 Base64 녹취 · A/S 모듈
+ * DATUM ((주)해송홀딩스) — 배정 DB 열람(30일/720시간) · PC/모바일 통합 Blob URL 녹취 · A/S 모듈
  * 주의: DATUM 전용 GAS 엔드포인트 및 세션 키 유지 (ItsRion과 절대 혼용 금지)
+ * - 구글 드라이브 전 폴더 비공개(제한됨) 정책에 맞춰 PC·모바일 모두 외부 iframe 완전 제거
+ * - GAS mode=getAudio (인가 검증 + Base64 -> 브라우저 Blob URL) 단일 스트리밍 통일
  * ============================================================================ */
 
 const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbxM8jHtjpXz91t6X-l54CNSoPKAVMuvpoqb3_V5V71X3r7Cx8Ah3OVvyW_fWpCc3T62vg/exec";
 const currentAgent = localStorage.getItem('rion_logged_user');
+const currentUserId = localStorage.getItem('datum_logged_id') || '';
 
 let modifiedRows = new Set();
 let currentDBList = [];
 let activeAsModalIndex = null;
 const activeAudioBlobUrls = new Map();
 
+const DATUM_LEGAL_DOCS = {
+    terms: {
+        title: "데이텀(DATUM) 서비스 이용약관",
+        html: `
+            <p style="margin-top:0;"><strong>배정 DB 열람 및 자동 회수 기준</strong><br>배정된 모든 DB 및 녹취 자료는 배정일 기준 일괄 30일(720시간) 공개 후 자동 회수됩니다. A/S 승인 처리 시에도 즉시 회수 시트로 이관되어 열람 권한이 종료됩니다.</p>
+            <p style="margin-bottom:0;"><strong>비공개 접근 통제</strong><br>구글 드라이브 원본 폴더는 관리자 전용 비공개로 보호되며, 본 뷰어에서 인가된 배정 회원에게만 세션 검증 후 스트리밍 재생됩니다.</p>
+        `
+    },
+    privacy: {
+        title: "개인정보처리방침 및 배정 DB 보안 서약",
+        html: `
+            <p style="margin-top:0;"><strong>목적 외 이용 · 외부 유출 · 재판매 금지</strong><br>배정받은 고객 개인정보 및 녹취 파일의 화면 캡처, 촬영, 복사, 파일 추출, 제3자 제공·양도·재판매를 엄격히 금지합니다.</p>
+            <p style="margin-bottom:0;"><strong>증빙 파일 비공개 관리</strong><br>제출하신 A/S 증빙 파일은 외부 공유 링크가 차단된 관리자 전용 폴더에 보관됩니다.</p>
+        `
+    }
+};
+
+function openPolicyModal(docType) {
+    const doc = DATUM_LEGAL_DOCS[docType] || DATUM_LEGAL_DOCS.terms;
+    const t = document.getElementById('policyModalTitle');
+    const b = document.getElementById('policyModalBody');
+    if (t) t.innerText = doc.title;
+    if (b) b.innerHTML = doc.html;
+    const m = document.getElementById('datumPolicyModal');
+    if (m) m.classList.remove('hidden');
+}
+
+function syncDatumActivity() {
+    if (localStorage.getItem('datum_logged_id') || localStorage.getItem('rion_logged_user')) {
+        localStorage.setItem('datum_last_activity', Date.now().toString());
+    }
+}
+
 // ============================================================================
-// 1. 공통 보안 가드 (캡처 · 우클릭 · 복사 차단 및 세션 활성 유지)
+// 1. 보안 뷰어 엔진 (캡처 · 우클릭 · 복사 · 소스보기 단축키 차단 및 세션 활성 동기화)
 // ============================================================================
 (function initAssignSecurity() {
     document.addEventListener('contextmenu', e => e.preventDefault());
@@ -20,45 +56,59 @@ const activeAudioBlobUrls = new Map();
         if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
         e.preventDefault();
     });
+    window.addEventListener('dragstart', e => e.preventDefault());
+
     document.addEventListener('copy', e => {
         if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
         e.preventDefault();
         try { navigator.clipboard.writeText(''); } catch (err) {}
+        alert('고객 정보 보호를 위해 복사는 금지되어 있습니다.');
     });
+    document.addEventListener('cut', e => {
+        if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+        e.preventDefault();
+    });
+
     window.addEventListener('blur', () => {
-        if (document.activeElement && document.activeElement.tagName === 'IFRAME') return;
         document.body.classList.add('capture-protect-mode');
     });
     window.addEventListener('focus', () => {
         document.body.classList.remove('capture-protect-mode');
     });
+
     document.addEventListener('keydown', e => {
         const k = e.key ? e.key.toLowerCase() : '';
-        if (e.key === 'F12' || ((e.ctrlKey || e.metaKey) && e.shiftKey && k === 'i')) {
+        if (e.key === 'F12') {
             e.preventDefault();
             return;
         }
-        if ((e.ctrlKey || e.metaKey) && (k === 'u' || k === 's' || k === 'p')) {
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && (k === 'i' || k === 'j' || k === 'c')) {
             e.preventDefault();
             return;
         }
-        if (e.key === 'PrintScreen' || e.keyCode === 44) {
+        if ((e.ctrlKey || e.metaKey) && (k === 'u' || k === 's' || k === 'c' || k === 'p')) {
+            if (k === 'c' && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
             e.preventDefault();
             try { navigator.clipboard.writeText(''); } catch (err) {}
-            alert('고객 정보 보호를 위해 화면 캡처가 금지되어 있습니다.');
+            return;
+        }
+        if (
+            e.key === 'PrintScreen' ||
+            e.keyCode === 44 ||
+            (e.altKey && e.shiftKey && k === 's') ||
+            (e.metaKey && e.shiftKey && k === 's')
+        ) {
+            e.preventDefault();
+            try { navigator.clipboard.writeText(''); } catch (err) {}
+            alert('고객 정보 보호를 위해 화면 캡처 및 복사가 금지되어 있습니다.');
         }
     });
 
-    const syncActivity = () => {
-        if (localStorage.getItem('datum_logged_id')) {
-            localStorage.setItem('datum_last_activity', Date.now().toString());
-        }
-    };
-    syncActivity();
-    ['mousedown', 'keypress', 'scroll', 'touchstart'].forEach(evt => {
-        document.addEventListener(evt, syncActivity, { passive: true });
+    syncDatumActivity();
+    ['mousedown', 'keypress', 'input', 'scroll', 'touchstart'].forEach(evt => {
+        document.addEventListener(evt, syncDatumActivity, { passive: true });
     });
-    setInterval(syncActivity, 3 * 60 * 1000);
+    setInterval(syncDatumActivity, 2 * 60 * 1000);
 })();
 
 function escHtml(str) {
@@ -110,8 +160,13 @@ function renderAsBadge(asApproval) {
     return `<span class="datum-tag"><span class="datum-dot datum-dot-muted"></span>A/S ${escHtml(st)}</span>`;
 }
 
+function renderProofStatusTag(asFileUrl) {
+    if (!asFileUrl) return '';
+    return `<span class="datum-tag datum-tag-surface"><span class="datum-dot"></span>증빙 제출완료</span>`;
+}
+
 // ============================================================================
-// 2. 구글 드라이브 ID 추출 및 PC/모바일 무로그인 Blob URL 오디오 플레이어
+// 2. 구글 드라이브 ID 추출 및 PC·모바일 통합 비공개 Blob URL 오디오 플레이어 (iframe 0건)
 // ============================================================================
 function extractDriveFileId(url) {
     if (!url) return "";
@@ -128,45 +183,42 @@ function buildAudioPlayerHtml(rawUrl, isMobile, index) {
         return `<div style="height:40px; display:flex; align-items:center; justify-content:center; border:1px solid #E5E5E5; background:#FAFAFA; font-size:11.5px; color:#888888;">녹취 없음</div>`;
     }
 
-    const previewUrl = `https://drive.google.com/file/d/${fileId}/preview`;
-
-    if (isMobile) {
-        return `
-            <div id="m_audio_box_${index}" class="datum-audio-player">
-                <button type="button" id="m_audio_btn_${index}" onclick="playMobileAudio('${fileId}', ${index})" class="datum-btn datum-btn-outline-dark datum-btn-full datum-btn-sm">
-                    녹취 불러오기 · 바로 듣기
-                </button>
-                <div id="m_audio_player_wrap_${index}" class="hidden"></div>
-            </div>
-        `;
-    }
-
+    const pfx = isMobile ? 'm_' : 'd_';
     return `
-        <div style="display:flex; align-items:center; gap:8px; width:100%;">
-            <span style="font-size:11px; font-weight:600; color:#111111; letter-spacing:0.06em; flex-shrink:0;">AUDIO</span>
-            <div style="flex:1; position:relative; overflow:hidden; height:40px; border:1px solid #E5E5E5; background:#141414;">
-                <iframe src="${previewUrl}" style="position:absolute; top:-20px; left:0; width:100%; height:150px; border:none;" allow="autoplay"></iframe>
-                <div style="position:absolute; top:0; right:0; width:45px; height:100%; background:#141414; z-index:10;"></div>
-            </div>
+        <div id="${pfx}audio_box_${index}" class="datum-audio-player">
+            <button type="button" id="${pfx}audio_btn_${index}" onclick="playAudioStream('${fileId}', ${index}, '${pfx}')" class="datum-btn datum-btn-outline-dark datum-btn-full datum-btn-xs">
+                녹취 불러오기 · 바로 듣기
+            </button>
+            <div id="${pfx}audio_player_wrap_${index}" class="hidden"></div>
         </div>
     `;
 }
 
-async function playMobileAudio(fileId, index) {
-    const btn = document.getElementById(`m_audio_btn_${index}`);
-    const wrap = document.getElementById(`m_audio_player_wrap_${index}`);
+// 하위 호환 래퍼 유지
+function playMobileAudio(fileId, index) {
+    return playAudioStream(fileId, index, 'm_');
+}
+
+async function playAudioStream(fileId, index, pfx = 'm_') {
+    syncDatumActivity();
+    const btn = document.getElementById(`${pfx}audio_btn_${index}`);
+    const wrap = document.getElementById(`${pfx}audio_player_wrap_${index}`);
     if (!btn || !wrap) return;
 
     btn.disabled = true;
-    btn.innerText = "녹취 데이터를 불러오는 중...";
+    btn.innerText = "비공개 녹취 스트리밍 준비 중...";
+
+    const sessionId = localStorage.getItem('datum_session_id') || '';
+    const streamUrl = `${GAS_WEBAPP_URL}?mode=getAudio&fileId=${encodeURIComponent(fileId)}&agent=${encodeURIComponent(currentAgent || '')}&userId=${encodeURIComponent(currentUserId)}&sessionId=${encodeURIComponent(sessionId)}`;
 
     try {
-        const res = await fetch(`${GAS_WEBAPP_URL}?mode=getAudio&fileId=${encodeURIComponent(fileId)}`);
+        const res = await fetch(streamUrl);
         const data = await res.json();
 
         if (data.success && data.base64) {
-            if (activeAudioBlobUrls.has(index)) {
-                try { URL.revokeObjectURL(activeAudioBlobUrls.get(index)); } catch (e) {}
+            const blobKey = `${pfx}${index}`;
+            if (activeAudioBlobUrls.has(blobKey)) {
+                try { URL.revokeObjectURL(activeAudioBlobUrls.get(blobKey)); } catch (e) {}
             }
 
             const byteChars = atob(data.base64);
@@ -177,37 +229,38 @@ async function playMobileAudio(fileId, index) {
             const mime = data.mimeType || 'audio/mp4';
             const blob = new Blob([byteArray], { type: mime });
             const audioBlobUrl = URL.createObjectURL(blob);
-            activeAudioBlobUrls.set(index, audioBlobUrl);
+            activeAudioBlobUrls.set(blobKey, audioBlobUrl);
 
             btn.classList.add('hidden');
             wrap.classList.remove('hidden');
             wrap.innerHTML = `
                 <div class="datum-audio-bar-wrap">
-                    <button type="button" id="m_audio_toggle_${index}" class="datum-audio-play-btn" aria-label="재생 또는 일시정지">
+                    <button type="button" id="${pfx}audio_toggle_${index}" class="datum-audio-play-btn" aria-label="재생 또는 일시정지">
                         <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><polygon points="2,1 11,6 2,11"/></svg>
                     </button>
                     <div class="datum-audio-timeline">
-                        <input type="range" id="m_audio_seek_${index}" min="0" max="100" value="0" step="0.1" class="datum-audio-range" aria-label="재생 위치">
+                        <input type="range" id="${pfx}audio_seek_${index}" min="0" max="100" value="0" step="0.1" class="datum-audio-range" aria-label="재생 위치">
                         <div class="datum-audio-time">
-                            <span id="m_audio_cur_${index}">00:00</span>
-                            <span id="m_audio_dur_${index}">00:00</span>
+                            <span id="${pfx}audio_cur_${index}">00:00</span>
+                            <span id="${pfx}audio_dur_${index}">00:00</span>
                         </div>
                     </div>
                 </div>
-                <audio id="m_audio_el_${index}" playsinline controlsList="nodownload" style="display:none;">
+                <audio id="${pfx}audio_el_${index}" playsinline controlsList="nodownload" style="display:none;">
                     <source src="${audioBlobUrl}" type="${mime}">
                 </audio>
             `;
 
-            const audioEl = document.getElementById(`m_audio_el_${index}`);
-            const toggleBtn = document.getElementById(`m_audio_toggle_${index}`);
-            const seekEl = document.getElementById(`m_audio_seek_${index}`);
-            const curEl = document.getElementById(`m_audio_cur_${index}`);
-            const durEl = document.getElementById(`m_audio_dur_${index}`);
+            const audioEl = document.getElementById(`${pfx}audio_el_${index}`);
+            const toggleBtn = document.getElementById(`${pfx}audio_toggle_${index}`);
+            const seekEl = document.getElementById(`${pfx}audio_seek_${index}`);
+            const curEl = document.getElementById(`${pfx}audio_cur_${index}`);
+            const durEl = document.getElementById(`${pfx}audio_dur_${index}`);
 
             const iconPlay = `<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><polygon points="2,1 11,6 2,11"/></svg>`;
             const iconPause = `<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><rect x="2" y="1" width="3" height="10"/><rect x="7" y="1" width="3" height="10"/></svg>`;
 
+            let lastSyncMs = 0;
             if (audioEl && toggleBtn && seekEl) {
                 audioEl.addEventListener('loadedmetadata', () => {
                     if (durEl) durEl.innerText = formatSeconds(audioEl.duration);
@@ -217,12 +270,21 @@ async function playMobileAudio(fileId, index) {
                     if (audioEl.duration && isFinite(audioEl.duration)) {
                         seekEl.value = String((audioEl.currentTime / audioEl.duration) * 100);
                     }
+                    const now = Date.now();
+                    if (now - lastSyncMs > 15000) {
+                        lastSyncMs = now;
+                        syncDatumActivity();
+                    }
                 });
-                audioEl.addEventListener('play', () => { toggleBtn.innerHTML = iconPause; });
+                audioEl.addEventListener('play', () => {
+                    toggleBtn.innerHTML = iconPause;
+                    syncDatumActivity();
+                });
                 audioEl.addEventListener('pause', () => { toggleBtn.innerHTML = iconPlay; });
                 audioEl.addEventListener('ended', () => { toggleBtn.innerHTML = iconPlay; });
 
                 toggleBtn.addEventListener('click', () => {
+                    syncDatumActivity();
                     if (audioEl.paused) {
                         audioEl.play().catch(() => {});
                     } else {
@@ -231,6 +293,7 @@ async function playMobileAudio(fileId, index) {
                 });
 
                 seekEl.addEventListener('input', () => {
+                    syncDatumActivity();
                     if (audioEl.duration && isFinite(audioEl.duration)) {
                         audioEl.currentTime = (Number(seekEl.value) / 100) * audioEl.duration;
                     }
@@ -239,7 +302,7 @@ async function playMobileAudio(fileId, index) {
                 audioEl.play().catch(() => {});
             }
         } else {
-            alert("녹취 로드 실패: " + (data.error || "파일을 찾을 수 없습니다."));
+            alert("녹취 로드 실패: " + (data.error || "열람 권한이 없거나 파일을 찾을 수 없습니다."));
             btn.disabled = false;
             btn.innerText = "다시 시도하기";
         }
@@ -251,13 +314,20 @@ async function playMobileAudio(fileId, index) {
 }
 
 // ============================================================================
-// 3. 배정 DB 조회 · PC/모바일 양방향 동기화 렌더링
+// 3. 배정 DB 조회 · PC/모바일 양방향 동기화 렌더링 (외부 드라이브 링크 0건)
 // ============================================================================
 async function loadAssignedDBs() {
     modifiedRows.clear();
+    const sessionId = localStorage.getItem('datum_session_id') || '';
     try {
-        const response = await fetch(`${GAS_WEBAPP_URL}?agent=${encodeURIComponent(currentAgent)}`);
+        const url = `${GAS_WEBAPP_URL}?agent=${encodeURIComponent(currentAgent || '')}&userId=${encodeURIComponent(currentUserId)}&sessionId=${encodeURIComponent(sessionId)}`;
+        const response = await fetch(url);
         const data = await response.json();
+        if (data && data.sessionExpired) {
+            alert("로그인 세션이 만료되었습니다. 메인 홈페이지에서 다시 로그인해 주세요.");
+            window.location.href = 'index.html';
+            return;
+        }
         currentDBList = Array.isArray(data) ? data : [];
         const cntEl = document.getElementById('assignedCountSummary');
         if (cntEl) cntEl.innerText = `총 ${currentDBList.length}건`;
@@ -271,6 +341,7 @@ async function loadAssignedDBs() {
 }
 
 function syncAsField(index, fieldBase, val) {
+    syncDatumActivity();
     const dEl = document.getElementById(`${fieldBase}_${index}`);
     const mEl = document.getElementById(`m_${fieldBase}_${index}`);
     if (dEl && dEl.value !== val) dEl.value = val;
@@ -311,9 +382,10 @@ function renderDBList(dbs) {
         const valNote = db.note || '';
         const validityText = format30DayValidity(db);
         const approvalBadge = renderAsBadge(db.asApproval);
+        const proofTag = renderProofStatusTag(db.asFileUrl);
         const addr = `${db.sido || ''} ${db.gugun || ''} ${db.dong || ''}`.trim() || '-';
 
-        // 1. 데스크톱 테이블 행
+        // 1. 데스크톱 테이블 행 (iframe 제거 -> 통합 Blob URL 오디오 바)
         desktopHtml += `
             <tr>
                 <td class="center tnum" style="color:#666666; font-weight:600;">${String(index + 1).padStart(2, '0')}</td>
@@ -330,7 +402,7 @@ function renderDBList(dbs) {
             <tr style="background:#FAFAFA;">
                 <td colspan="10" style="padding:10px 14px; border-bottom:2px solid #111111;">
                     <div id="edit_area_${index}" style="display:flex; align-items:center; gap:10px;">
-                        <div style="width:24%; min-width:220px;">
+                        <div style="width:26%; min-width:240px;">
                             ${buildAudioPlayerHtml(db.audioUrl, false, index)}
                         </div>
                         <div style="width:19%; min-width:170px;">
@@ -340,8 +412,8 @@ function renderDBList(dbs) {
                             <input type="text" id="note_${index}" value="${escHtml(valNote)}" oninput="syncAsField(${index}, 'note', this.value)" placeholder="상담 메모 또는 A/S 신청 근거 입력" class="datum-input" style="min-height:40px; font-size:12.5px;">
                         </div>
                         <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
-                            <input type="file" id="asFile_${index}" accept="audio/*,image/*,.mp3,.m4a,.wav,.jpg,.png,.pdf" onchange="markModified(${index})" class="datum-file-input" style="width:190px;">
-                            ${db.asFileUrl ? `<a href="${escHtml(db.asFileUrl)}" target="_blank" rel="noopener" class="datum-btn datum-btn-secondary datum-btn-xs">증빙확인</a>` : ''}
+                            <input type="file" id="asFile_${index}" accept="audio/*,image/*,.mp3,.m4a,.wav,.jpg,.png,.pdf" onchange="markModified(${index})" class="datum-file-input" style="width:185px;">
+                            ${proofTag}
                             <button type="button" onclick="openAsModal(${index})" class="datum-btn datum-btn-outline-dark datum-btn-xs">A/S 모달</button>
                         </div>
                     </div>
@@ -391,7 +463,7 @@ function renderDBList(dbs) {
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding-top:4px;">
                         <input type="file" id="m_asFile_${index}" accept="audio/*,image/*,.mp3,.m4a,.wav,.jpg,.png,.pdf" onchange="markModified(${index})" class="datum-file-input" style="flex:1; min-width:180px;">
                         <div style="display:flex; align-items:center; gap:6px;">
-                            ${db.asFileUrl ? `<a href="${escHtml(db.asFileUrl)}" target="_blank" rel="noopener" class="datum-btn datum-btn-secondary datum-btn-xs">증빙확인</a>` : ''}
+                            ${proofTag}
                             <button type="button" onclick="openAsModal(${index})" class="datum-btn datum-btn-outline-dark datum-btn-xs">A/S 모달</button>
                         </div>
                     </div>
@@ -425,6 +497,7 @@ function renderDBList(dbs) {
 }
 
 function markModified(index) {
+    syncDatumActivity();
     modifiedRows.add(index);
     const dEl = document.getElementById(`edit_area_${index}`);
     if (dEl) dEl.classList.add('datum-row-modified');
@@ -445,6 +518,7 @@ function fileToBase64(file) {
 // 4. A/S 사유 및 증빙 업로드 모달
 // ============================================================================
 function openAsModal(index) {
+    syncDatumActivity();
     const dbItem = currentDBList[index];
     if (!dbItem) return;
     activeAsModalIndex = index;
@@ -459,7 +533,7 @@ function openAsModal(index) {
     document.getElementById('asModalNote').value = curNote;
     document.getElementById('asModalFile').value = '';
     document.getElementById('asModalExistingLink').innerHTML = dbItem.asFileUrl
-        ? `기존 제출 증빙: <a href="${escHtml(dbItem.asFileUrl)}" target="_blank" rel="noopener" style="color:#111111; font-weight:600; text-decoration:underline;">제출 파일 확인</a>`
+        ? `<span class="datum-tag datum-tag-surface"><span class="datum-dot"></span>증빙 제출완료 (비공개 안전 보관)</span>`
         : `<span style="color:#888888;">기존 제출 증빙 없음</span>`;
 
     document.getElementById('asDetailModal').classList.remove('hidden');
@@ -471,6 +545,7 @@ function closeAsModal() {
 }
 
 async function submitSingleAsFromModal() {
+    syncDatumActivity();
     if (activeAsModalIndex === null) return;
     const idx = activeAsModalIndex;
     const dbItem = currentDBList[idx];
@@ -498,6 +573,8 @@ async function submitSingleAsFromModal() {
 
         const payload = {
             action: "submitAsRequest",
+            userId: currentUserId,
+            sessionId: localStorage.getItem('datum_session_id') || '',
             agentName: currentAgent,
             customerName: dbItem.customerName,
             region: dbItem.region,
@@ -524,9 +601,10 @@ async function submitSingleAsFromModal() {
 }
 
 // ============================================================================
-// 5. 변경사항 일괄 저장 (기존 GAS submitAsRequest 계약 100% 보존)
+// 5. 변경사항 일괄 저장 (userId · sessionId 병행 전송)
 // ============================================================================
 async function saveAllChanges() {
+    syncDatumActivity();
     if (modifiedRows.size === 0) {
         alert("변경된 내용이 없습니다.");
         return;
@@ -538,6 +616,7 @@ async function saveAllChanges() {
     const isMobile = window.innerWidth < 1280;
     const pfx = isMobile ? 'm_' : '';
     const indexes = Array.from(modifiedRows);
+    const sessionId = localStorage.getItem('datum_session_id') || '';
 
     for (let i = 0; i < indexes.length; i++) {
         const idx = indexes[i];
@@ -561,6 +640,8 @@ async function saveAllChanges() {
 
         const payload = {
             action: "submitAsRequest",
+            userId: currentUserId,
+            sessionId: sessionId,
             agentName: currentAgent,
             customerName: dbItem.customerName,
             region: dbItem.region,
@@ -585,7 +666,6 @@ async function saveAllChanges() {
     loadAssignedDBs();
 }
 
-// 초기화
 document.addEventListener('DOMContentLoaded', () => {
     if (!currentAgent) {
         alert('메인 홈페이지에서 로그인을 먼저 진행해주세요.');

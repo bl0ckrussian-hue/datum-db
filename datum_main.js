@@ -6,7 +6,34 @@
 const USER_DB_URL = "https://script.google.com/macros/s/AKfycbxWKYa-_UCyPxZqs4Pz3faSAzX52S0OsaxmPiU2jyi_xrn78FM-CxcSgTK7cMKSfN_xog/exec";
 const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbxM8jHtjpXz91t6X-l54CNSoPKAVMuvpoqb3_V5V71X3r7Cx8Ah3OVvyW_fWpCc3T62vg/exec";
 
+// [무통장 입금 계좌 상수 — 추후 아래 1줄(accountNumber)만 교체하여 전체 안내 갱신]
+const DATUM_BANK_INFO = {
+    bankName: "기업은행",
+    accountNumber: "입금 계좌번호 별도 안내 (관리자 확인)",
+    accountHolder: "(주)해송홀딩스"
+};
+
 const DATUM_REGIONS_7 = ["수도권", "부산경남", "전라도", "충청도", "대구경북", "강원도", "제주도"];
+
+const DATUM_LEGAL_DOCS = {
+    terms: {
+        title: "데이텀(DATUM) 서비스 이용약관",
+        html: `
+            <p style="margin-top:0;"><strong>제1조 (목적)</strong><br>본 약관은 (주)해송홀딩스(이하 "회사")가 운영하는 B2B DB 오픈 마켓플레이스 데이텀(DATUM)의 회원 가입, DB 상품 주문, 7대 통합 권역 무인 배분, A/S 접수 및 마케터 입점 이용 조건을 규정합니다.</p>
+            <p><strong>제2조 (회원 승인 및 계정 보안)</strong><br>1. 회원가입 후 관리자의 최종 승인('승인')이 완료된 회원에 한하여 DB 주문신청 및 배정 DB 열람 기능을 이용할 수 있습니다.<br>2. 계정은 1인 1계정을 원칙으로 하며 타 기기 중복 로그인 시 기존 세션이 자동 종료되고, 29분 이상 미활동 시 보안상 자동 로그아웃됩니다.</p>
+            <p><strong>제3조 (배정 DB 열람 기한 및 자동 회수)</strong><br>배정된 모든 DB 및 관련 녹취 데이터는 배정일 기준 <strong>일괄 30일(720시간)</strong> 동안 열람 가능하며, 기한 경과 또는 A/S 승인 처리 시 자동 회수되어 열람 권한이 종료됩니다.</p>
+            <p style="margin-bottom:0;"><strong>제4조 (주문 · 입금 · 불량 A/S 기준)</strong><br>주문 결제금액은 서버에 등록된 DB상품 시트 단가 및 최소 주문수량 기준으로 최종 검증되며, 입금 확인 및 승인 완료 후 회원이 배분한 7대 권역 잔여 수량에서 순차 배정됩니다.</p>
+        `
+    },
+    privacy: {
+        title: "개인정보처리방침 및 배정 DB 보안 서약",
+        html: `
+            <p style="margin-top:0;"><strong>1. 개인정보 수집 및 이용 목적</strong><br>(주)해송홀딩스는 회원 본인 식별, 승인 심사, 아이디·임시비밀번호 이메일 발송, DB 주문·정산 및 마케터 자격 검증을 위해 최소한의 회원 정보(아이디, 성명, 소속, 연락처, 이메일)와 마케터 증빙서류를 수집합니다.</p>
+            <p><strong>2. 비공개 접근 통제 및 암호화 보관</strong><br>모든 녹취 파일, A/S 증빙 및 마케터 검증 서류(사업자등록증·제3자 제공동의 증빙)는 외부 공개가 전면 차단된 관리자 전용 비공개 스토리지에 보관되며, 인가된 배정 회원에게만 세션 검증 후 스트리밍 방식으로 제공됩니다.</p>
+            <p style="margin-bottom:0;"><strong>3. 배정 DB 목적 외 이용·외부 유출·재판매 금지 보안 서약</strong><br>회원은 배정받은 고객 정보 및 녹취 파일을 해당 상담 목적 외로 이용하거나 화면 캡처, 복사, 녹음, 제3자 제공·양도·재판매할 수 없으며, 위반 시 즉시 회원 자격 박탈 및 관련 법령에 따른 민·형사상 책임을 부담합니다.</p>
+        `
+    }
+};
 
 let currentUser = {
     isLoggedIn: false,
@@ -42,7 +69,7 @@ let countdownTimer = null;
     });
     document.addEventListener('keydown', e => {
         const k = e.key ? e.key.toLowerCase() : '';
-        if (e.key === 'F12' || ((e.ctrlKey || e.metaKey) && e.shiftKey && k === 'i')) {
+        if (e.key === 'F12' || ((e.ctrlKey || e.metaKey) && e.shiftKey && (k === 'i' || k === 'j' || k === 'c'))) {
             e.preventDefault();
             return;
         }
@@ -81,7 +108,7 @@ function renderStatusTag(statusText) {
 }
 
 // ============================================================================
-// 2. 뷰 전환 및 모달 제어
+// 2. 뷰 전환 · 모달 · 법적 약관 모달 제어
 // ============================================================================
 function switchView(viewName) {
     const isOrder = viewName === 'order';
@@ -101,6 +128,8 @@ function switchView(viewName) {
         if (currentUser.isLoggedIn) {
             document.getElementById('orderAgentName').value = currentUser.name;
             document.getElementById('orderAgentPhone').value = currentUser.phone;
+            const depEl = document.getElementById('orderDepositorName');
+            if (depEl && !depEl.value.trim()) depEl.value = currentUser.name;
         }
         loadDynamicOrderProducts();
     }
@@ -120,6 +149,28 @@ function openModal(id) {
 function closeModal(id) {
     const el = document.getElementById(id);
     if (el) el.classList.add('hidden');
+}
+
+function openPolicyModal(docType) {
+    const doc = DATUM_LEGAL_DOCS[docType] || DATUM_LEGAL_DOCS.terms;
+    const titleEl = document.getElementById('policyModalTitle');
+    const bodyEl = document.getElementById('policyModalBody');
+    if (titleEl) titleEl.innerText = doc.title;
+    if (bodyEl) bodyEl.innerHTML = doc.html;
+    openModal('datumPolicyModal');
+}
+
+function copyDatumBankAccount() {
+    const txt = `${DATUM_BANK_INFO.bankName} ${DATUM_BANK_INFO.accountNumber} (${DATUM_BANK_INFO.accountHolder})`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => {
+            alert("입금 계좌 정보가 복사되었습니다.");
+        }).catch(() => {
+            alert("입금 계좌: " + txt);
+        });
+    } else {
+        alert("입금 계좌: " + txt);
+    }
 }
 
 // ============================================================================
@@ -260,7 +311,7 @@ function calculateOrderTotal() {
 }
 
 // ============================================================================
-// 4. 7대 권역 수량 배분 및 주문 확정 (로그인 + 회원 '승인' + 잔여 0건 필수)
+// 4. 7대 권역 수량 배분 및 주문 확정 (로그인 + 회원 '승인' + 잔여 0건 + 입금 모달)
 // ============================================================================
 function openRegionAllocationModal(e) {
     e.preventDefault();
@@ -284,6 +335,9 @@ function openRegionAllocationModal(e) {
 
     const agentNameVal = document.getElementById('orderAgentName').value.trim() || currentUser.name;
     const agentPhoneVal = document.getElementById('orderAgentPhone').value.trim() || currentUser.phone;
+    const depositorVal = (document.getElementById('orderDepositorName')?.value || '').trim() || agentNameVal;
+    const receiptTypeVal = (document.getElementById('orderReceiptType')?.value || '미발행');
+
     if (!agentNameVal || !agentPhoneVal) {
         alert("설계사명과 연락처를 입력해주세요.");
         return;
@@ -316,6 +370,8 @@ function openRegionAllocationModal(e) {
     pendingOrderData = {
         agentName: agentNameVal,
         phone: agentPhoneVal,
+        depositorName: depositorVal,
+        receiptType: receiptTypeVal,
         items: items,
         totalQty: totalQty,
         totalPrice: totalPrice
@@ -373,6 +429,14 @@ function updateRegionRemainCalc() {
     }
 }
 
+function showOrderConfirmModal(orderId, finalPrice, depositorName, receiptType) {
+    document.getElementById('confirmModalOrderId').innerText = orderId || "접수 완료 (주문내역 확인)";
+    document.getElementById('confirmModalTotalPrice').innerText = `${Number(finalPrice || 0).toLocaleString()}원`;
+    document.getElementById('confirmModalDepositor').innerText = `${depositorName || '-'} · ${receiptType || '미발행'}`;
+    document.getElementById('confirmModalBankLine').innerText = `${DATUM_BANK_INFO.bankName} ${DATUM_BANK_INFO.accountNumber} (${DATUM_BANK_INFO.accountHolder})`;
+    openModal('orderConfirmModal');
+}
+
 async function confirmDatumOrderFinal() {
     if (!currentUser.isLoggedIn) {
         alert("로그인 세션이 만료되었습니다. 다시 로그인해주세요.");
@@ -411,14 +475,19 @@ async function confirmDatumOrderFinal() {
     confirmBtn.disabled = true;
     confirmBtn.innerText = "주문확정 처리 중...";
 
+    const sessionId = localStorage.getItem('datum_session_id') || "";
+
     try {
         const res = await fetch(GAS_WEBAPP_URL, {
             method: 'POST',
             body: JSON.stringify({
                 action: "submitDbOrder",
                 userId: currentUser.userId || "",
+                sessionId: sessionId,
                 agentName: pendingOrderData.agentName,
                 phone: pendingOrderData.phone,
+                depositorName: pendingOrderData.depositorName,
+                receiptType: pendingOrderData.receiptType,
                 items: pendingOrderData.items,
                 regions: regionSummaryList,
                 regionQuantities: regionQuantities,
@@ -427,14 +496,26 @@ async function confirmDatumOrderFinal() {
             })
         });
         const result = await res.json();
-        alert(result.message || "주문확정이 완료되었으며 회원관리 지역 수량에 자동 반영되었습니다.");
+        if (result && result.success === false) {
+            alert(result.message || "주문 검증에 실패했습니다.");
+            return;
+        }
+        const finalOrderId = (result && result.orderId) ? result.orderId : `DT-${Date.now().toString().slice(-6)}`;
+        const finalPrice = (result && typeof result.verifiedTotalPrice === 'number')
+            ? result.verifiedTotalPrice
+            : pendingOrderData.totalPrice;
+
         closeModal('regionAllocModal');
         switchView('main');
-        if (currentUser.isLoggedIn) loadMyOrders();
+        showOrderConfirmModal(finalOrderId, finalPrice, pendingOrderData.depositorName, pendingOrderData.receiptType);
+        if (currentUser.isLoggedIn) {
+            loadMyOrders();
+            loadMyQuotaSummary();
+        }
     } catch (err) {
-        alert("주문신청이 접수되었습니다.");
         closeModal('regionAllocModal');
         switchView('main');
+        showOrderConfirmModal(`DT-${Date.now().toString().slice(-6)}`, pendingOrderData.totalPrice, pendingOrderData.depositorName, pendingOrderData.receiptType);
     } finally {
         confirmBtn.disabled = false;
         confirmBtn.innerText = "주문확정";
@@ -442,7 +523,7 @@ async function confirmDatumOrderFinal() {
 }
 
 // ============================================================================
-// 5. 고객정보관리 이동 및 주문 내역 조회
+// 5. 고객정보관리 이동 · 잔여 배정수량 요약 · 주문 내역 조회
 // ============================================================================
 function openDbAssign() {
     if (!currentUser.isLoggedIn) {
@@ -452,19 +533,55 @@ function openDbAssign() {
         alert('관리자 승인 대기 중입니다.');
     } else {
         localStorage.setItem('rion_logged_user', currentUser.name);
+        localStorage.setItem('datum_logged_id', currentUser.userId);
         window.open('db_assign.html', 'datumDbWindow');
     }
 }
 
+async function loadMyQuotaSummary() {
+    if (!currentUser.isLoggedIn) return;
+    const sessionId = localStorage.getItem('datum_session_id') || "";
+    try {
+        const url = `${GAS_WEBAPP_URL}?mode=myQuotaSummary&agent=${encodeURIComponent(currentUser.name)}&userId=${encodeURIComponent(currentUser.userId)}&sessionId=${encodeURIComponent(sessionId)}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!data || data.success === false) return;
+
+        const closingY = Number(data.closingQtyY || 0);
+        const applyL = Number(data.applyQtyL || 0);
+        const bonusM = Number(data.bonusQtyM || 0);
+        const asN = Number(data.asQtyN || 0);
+        const regionMap = data.regionRemaining || {};
+
+        let remainTotal = 0;
+        const activeParts = [];
+        DATUM_REGIONS_7.forEach(r => {
+            const cnt = Number(regionMap[r] || 0);
+            if (cnt > 0) {
+                remainTotal += cnt;
+                activeParts.push(`${r} ${cnt}`);
+            }
+        });
+
+        document.getElementById('quotaClosingQty').innerText = `${closingY.toLocaleString()}건`;
+        document.getElementById('quotaSupplyDetail').innerText = `신청 ${applyL.toLocaleString()} · 추가 ${bonusM.toLocaleString()}`;
+        document.getElementById('quotaRemainTotal').innerText = `${remainTotal.toLocaleString()}건`;
+        document.getElementById('quotaRegionBreakdown').innerText = activeParts.length > 0 ? activeParts.join(' · ') : '배정 대기 권역 없음';
+        document.getElementById('quotaAsQty').innerText = `${asN.toLocaleString()}건`;
+        document.getElementById('quotaSupplyState').innerText = `DB공급 상태: ${data.dbSupplyStatus || '대기'}`;
+    } catch (e) {}
+}
+
 async function loadMyOrders() {
     if (!currentUser.isLoggedIn) return;
+    const sessionId = localStorage.getItem('datum_session_id') || "";
     try {
-        const res = await fetch(`${GAS_WEBAPP_URL}?mode=orderHistory&agent=${encodeURIComponent(currentUser.name)}`);
+        const res = await fetch(`${GAS_WEBAPP_URL}?mode=orderHistory&agent=${encodeURIComponent(currentUser.name)}&userId=${encodeURIComponent(currentUser.userId)}&sessionId=${encodeURIComponent(sessionId)}`);
         const list = await res.json();
         const tbody = document.getElementById('myOrderTableBody');
         if (!tbody) return;
 
-        if (!list || list.length === 0) {
+        if (!Array.isArray(list) || list.length === 0) {
             tbody.innerHTML = `<tr><td colspan="7" class="center" style="padding:28px; color:#888888;">주문신청 내역이 없습니다.</td></tr>`;
             return;
         }
@@ -483,7 +600,7 @@ async function loadMyOrders() {
 }
 
 // ============================================================================
-// 6. 회원 인증 · 아이디/임시비번 찾기 · 중복로그인 차단 · 29분 자동로그아웃
+// 6. 회원 인증 · 필수 약관/보안서약 · 중복로그인 차단 · 29분 자동로그아웃
 // ============================================================================
 function applyLoggedInState(userObj) {
     currentUser = {
@@ -509,6 +626,10 @@ function applyLoggedInState(userObj) {
 
     document.getElementById('orderAgentName').value = userObj.name;
     document.getElementById('orderAgentPhone').value = userObj.phone || '';
+    const depEl = document.getElementById('orderDepositorName');
+    if (depEl) depEl.value = userObj.name;
+
+    document.getElementById('myQuotaSummaryBox').classList.remove('hidden');
     document.getElementById('myOrderHistoryBox').classList.remove('hidden');
 
     document.getElementById('editPosition').value = userObj.position || '';
@@ -543,6 +664,7 @@ async function submitLogin(forceLogin = false) {
             applyLoggedInState(data);
             closeModal('loginModal');
             startSessionCheck();
+            loadMyQuotaSummary();
             loadMyOrders();
         } else if (data.alreadyLoggedIn) {
             btn.disabled = false;
@@ -620,6 +742,13 @@ async function submitFindPassword() {
 }
 
 async function submitSignup() {
+    const termsAgreed = Boolean(document.getElementById('chkTermsAgree')?.checked);
+    const pledgeAgreed = Boolean(document.getElementById('chkPledgeAgree')?.checked);
+    if (!termsAgreed || !pledgeAgreed) {
+        alert("필수 약관(이용약관·개인정보 동의 및 배정 DB 보안 서약)에 모두 동의해 주세요.");
+        return;
+    }
+
     const payload = {
         action: "signup",
         userId: document.getElementById('regUserId').value.trim(),
@@ -629,7 +758,10 @@ async function submitSignup() {
         branch: document.getElementById('regBranch').value.trim(),
         password: document.getElementById('regPassword').value.trim(),
         phone: document.getElementById('regPhone').value.trim(),
-        email: document.getElementById('regEmail').value.trim()
+        email: document.getElementById('regEmail').value.trim(),
+        termsAgreed: true,
+        pledgeAgreed: true,
+        agreedAt: new Date().toISOString()
     };
     if (!payload.userId || !payload.name || !payload.password || !payload.phone || !payload.email) {
         alert("아이디, 이름, 비밀번호, 전화번호, 이메일을 모두 입력해주세요.");
@@ -660,6 +792,7 @@ async function submitUpdateProfile() {
     const payload = {
         action: "updateProfile",
         userId: currentUser.userId,
+        sessionId: localStorage.getItem('datum_session_id') || "",
         position: document.getElementById('editPosition').value.trim(),
         company: document.getElementById('editCompany').value.trim(),
         branch: document.getElementById('editBranch').value.trim(),
@@ -698,8 +831,11 @@ function logoutUser(silent = false) {
     localStorage.removeItem('datum_last_activity');
     document.getElementById('orderAgentName').value = '';
     document.getElementById('orderAgentPhone').value = '';
+    const depEl = document.getElementById('orderDepositorName');
+    if (depEl) depEl.value = '';
     document.getElementById('loggedOutUI').classList.remove('hidden');
     document.getElementById('loggedInUI').classList.add('hidden');
+    document.getElementById('myQuotaSummaryBox').classList.add('hidden');
     document.getElementById('myOrderHistoryBox').classList.add('hidden');
     if (!silent) alert('로그아웃 되었습니다.');
 }
@@ -735,6 +871,7 @@ function initSecurityAndRestore() {
             if (parsed && parsed.userId) {
                 applyLoggedInState(parsed);
                 startSessionCheck();
+                loadMyQuotaSummary();
                 loadMyOrders();
             }
         } catch (e) {}

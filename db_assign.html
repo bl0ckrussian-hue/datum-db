@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>DATUM — 배정 DB 및 A/S 관리 | (주)해송홀딩스</title>
-    <link rel="stylesheet" href="./datum_boutique.css?v=20261224_v1">
+    <link rel="stylesheet" href="./datum_boutique.css?v=20261224_v2">
     <style>
         .assign-desktop { display: block; }
         .assign-mobile { display: none; }
@@ -49,7 +49,7 @@
     <section style="background:#FAFAFA; border-bottom:1px solid #E5E5E5;">
         <div class="datum-container-wide" style="padding-top:14px; padding-bottom:14px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
             <p style="margin:0; font-size:12px; color:#666666;">
-                배정 DB는 배정일 기준 <strong class="tnum" style="color:#111111;">일괄 30일(720시간)</strong> 열람 후 자동 회수됩니다. 화면 캡처 및 외부 유출이 금지됩니다.
+                배정 DB는 배정일 기준 <strong class="tnum" style="color:#111111;">일괄 30일(720시간)</strong> 열람 후 자동 회수됩니다. 모든 녹취·증빙은 비공개 스트리밍으로 보호되며 화면 캡처 및 외부 유출이 금지됩니다.
             </p>
             <div style="display:flex; align-items:center; gap:8px;">
                 <span id="assignedCountSummary" class="datum-tag datum-tag-surface tnum">총 0건</span>
@@ -104,7 +104,7 @@
                 </div>
 
                 <div class="datum-panel-surface">
-                    <label for="asModalFile" class="datum-label">증빙 파일 첨부 (녹취 · 문자캡처 · 이미지 · PDF)</label>
+                    <label for="asModalFile" class="datum-label">증빙 파일 첨부 (녹취 · 문자캡처 · 이미지 · PDF — 관리자 전용 비공개 보관)</label>
                     <input type="file" id="asModalFile" accept="audio/*,image/*,.mp3,.m4a,.wav,.jpg,.png,.pdf" class="datum-file-input">
                     <div id="asModalExistingLink" style="margin-top:8px; font-size:12px;"></div>
                 </div>
@@ -117,6 +117,32 @@
         </div>
     </div>
 
-    <script src="./db_assign.js?v=20261224_v1"></script>
+    <!-- 이용약관 · 개인정보처리방침 열람 모달 -->
+    <div id="datumPolicyModal" class="hidden datum-modal-backdrop" style="z-index:80;" role="dialog" aria-modal="true" aria-labelledby="policyModalTitle">
+        <div class="datum-modal datum-modal-lg">
+            <button type="button" onclick="document.getElementById('datumPolicyModal').classList.add('hidden')" class="datum-modal-close" aria-label="닫기">
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="3" y1="3" x2="15" y2="15"/><line x1="15" y1="3" x2="3" y2="15"/></svg>
+            </button>
+            <span class="datum-kicker">LEGAL &amp; COMPLIANCE</span>
+            <h3 id="policyModalTitle" class="datum-title-lg" style="margin-top:6px; margin-bottom:14px;">서비스 이용약관</h3>
+            <div id="policyModalBody" style="max-height:52vh; overflow-y:auto; padding:16px; border:1px solid #E5E5E5; background:#FAFAFA; font-size:12.5px; color:#333333; line-height:1.7;"></div>
+            <div style="margin-top:16px;">
+                <button type="button" onclick="document.getElementById('datumPolicyModal').classList.add('hidden')" class="datum-btn datum-btn-full">닫기</button>
+            </div>
+        </div>
+    </div>
+
+    <footer class="datum-footer" style="padding-bottom:calc(78px + env(safe-area-inset-bottom, 0px));">
+        <p style="margin:0; font-weight:600; color:#111111; letter-spacing:0.08em;">DATUM &middot; (주)해송홀딩스</p>
+        <p style="margin:6px 0 0; color:#666666;">법인명: (주)해송홀딩스 &middot; 배정 DB 및 녹취 자료 무단 복제·유출·재판매 금지</p>
+        <div class="datum-footer-links">
+            <button type="button" onclick="openPolicyModal('terms')" class="datum-footer-link">이용약관</button>
+            <span class="datum-divider-v" aria-hidden="true"></span>
+            <button type="button" onclick="openPolicyModal('privacy')" class="datum-footer-link">개인정보처리방침</button>
+        </div>
+        <p style="margin:8px 0 0;">&copy; 2026 Haesong Holdings Co., Ltd. All rights reserved.</p>
+    </footer>
+
+    <script src="./db_assign.js?v=20261224_v2"></script>
 </body>
 </html>

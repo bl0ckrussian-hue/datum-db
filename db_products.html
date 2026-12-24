@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>DATUM — DB상품 명세 및 마케터 센터 | (주)해송홀딩스</title>
-    <link rel="stylesheet" href="./datum_boutique.css?v=20261224_v1">
+    <link rel="stylesheet" href="./datum_boutique.css?v=20261224_v2">
 </head>
 <body class="datum-shell datum-protected">
 
@@ -237,6 +237,34 @@
                         </div>
                     </div>
 
+                    <!-- 등록 상품별 누적 주문 · 입금승인 집계 (개인정보 비노출 통계 전용) -->
+                    <div class="datum-panel">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding-bottom:14px; margin-bottom:18px; border-bottom:1px solid #E5E5E5;">
+                            <div>
+                                <span class="datum-kicker">ORDER AGGREGATION</span>
+                                <h3 class="datum-title-md" style="margin-top:4px;">등록 상품별 누적 주문 · 입금승인 집계</h3>
+                                <p class="datum-subtitle">구매자·고객 개인정보를 제외한 상품별 주문 건수 및 입금승인 실적 요약입니다.</p>
+                            </div>
+                            <button type="button" onclick="loadMarketerSalesSummary()" class="datum-btn datum-btn-secondary datum-btn-xs">집계 새로고침</button>
+                        </div>
+                        <div class="datum-table-wrap">
+                            <table class="datum-table">
+                                <thead>
+                                    <tr>
+                                        <th>DB 상품명</th>
+                                        <th class="num">누적 주문 건수</th>
+                                        <th class="num">입금 승인 건수</th>
+                                        <th class="num">누적 주문 수량</th>
+                                        <th class="center">판매상태</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="marketerSalesSummaryBody">
+                                    <tr><td colspan="5" class="center" style="padding:24px; color:#888888;">주문 집계 내역이 없습니다.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
                 </div>
             </section>
 
@@ -278,6 +306,21 @@
         </div>
     </div>
 
+    <!-- 이용약관 · 개인정보처리방침 열람 모달 -->
+    <div id="datumPolicyModal" class="hidden datum-modal-backdrop" style="z-index:80;" role="dialog" aria-modal="true" aria-labelledby="policyModalTitle">
+        <div class="datum-modal datum-modal-lg">
+            <button type="button" onclick="document.getElementById('datumPolicyModal').classList.add('hidden')" class="datum-modal-close" aria-label="닫기">
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="3" y1="3" x2="15" y2="15"/><line x1="15" y1="3" x2="3" y2="15"/></svg>
+            </button>
+            <span class="datum-kicker">LEGAL &amp; COMPLIANCE</span>
+            <h3 id="policyModalTitle" class="datum-title-lg" style="margin-top:6px; margin-bottom:14px;">서비스 이용약관</h3>
+            <div id="policyModalBody" style="max-height:52vh; overflow-y:auto; padding:16px; border:1px solid #E5E5E5; background:#FAFAFA; font-size:12.5px; color:#333333; line-height:1.7;"></div>
+            <div style="margin-top:16px;">
+                <button type="button" onclick="document.getElementById('datumPolicyModal').classList.add('hidden')" class="datum-btn datum-btn-full">닫기</button>
+            </div>
+        </div>
+    </div>
+
     <!-- 모바일 하단 고정 네비게이션 -->
     <nav class="datum-mobile-tabbar" aria-label="모바일 하단 메뉴">
         <a href="index.html" class="datum-mobile-tab">홈</a>
@@ -288,9 +331,15 @@
 
     <footer class="datum-footer">
         <p style="margin:0; font-weight:600; color:#111111; letter-spacing:0.08em;">DATUM &middot; (주)해송홀딩스</p>
-        <p style="margin:6px 0 0;">&copy; 2026 Haesong Holdings Co., Ltd. All rights reserved.</p>
+        <p style="margin:6px 0 0; color:#666666;">법인명: (주)해송홀딩스 &middot; 플랫폼: 데이텀(DATUM) B2B DB 오픈 마켓플레이스 &middot; 마케터 서류 비공개 검증 운영</p>
+        <div class="datum-footer-links">
+            <button type="button" onclick="openPolicyModal('terms')" class="datum-footer-link">이용약관</button>
+            <span class="datum-divider-v" aria-hidden="true"></span>
+            <button type="button" onclick="openPolicyModal('privacy')" class="datum-footer-link">개인정보처리방침</button>
+        </div>
+        <p style="margin:8px 0 0;">&copy; 2026 Haesong Holdings Co., Ltd. All rights reserved.</p>
     </footer>
 
-    <script src="./db_products.js?v=20261224_v1"></script>
+    <script src="./db_products.js?v=20261224_v2"></script>
 </body>
 </html>

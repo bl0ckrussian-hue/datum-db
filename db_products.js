@@ -11,6 +11,34 @@ let myMarketerStatus = "미신청"; // 미신청 | 대기 | 승인 | 반려
 let allShowcaseProducts = [];
 let currentCategory = "ALL";
 
+const DATUM_LEGAL_DOCS = {
+    terms: {
+        title: "데이텀(DATUM) 서비스 이용약관",
+        html: `
+            <p style="margin-top:0;"><strong>제1조 (목적)</strong><br>본 약관은 (주)해송홀딩스(이하 "회사")가 운영하는 B2B DB 오픈 마켓플레이스 데이텀(DATUM)의 회원 가입, DB 상품 주문, 7대 통합 권역 무인 배분, A/S 접수 및 마케터 입점 이용 조건을 규정합니다.</p>
+            <p><strong>제2조 (마케터 입점 및 서류 검증)</strong><br>마케터로 상품을 등록·판매하려면 사업자등록증과 개인정보 제3자 제공동의 증빙서류를 제출하여 관리자 승인을 완료해야 하며, 제출된 서류는 관리자 전용 비공개 폴더에 보관됩니다.</p>
+            <p style="margin-bottom:0;"><strong>제3조 (배정 DB 열람 기한)</strong><br>모든 배정 DB는 배정일 기준 일괄 30일(720시간) 공개 후 자동 회수됩니다.</p>
+        `
+    },
+    privacy: {
+        title: "개인정보처리방침 및 배정 DB 보안 서약",
+        html: `
+            <p style="margin-top:0;"><strong>1. 비공개 서류 보관</strong><br>사업자등록증 및 제3자 제공동의 증빙은 외부 공유 링크가 차단된 관리자 전용 폴더(04_마케터검증서류)에 안전하게 저장됩니다.</p>
+            <p style="margin-bottom:0;"><strong>2. 목적 외 이용 및 외부 유출 금지</strong><br>모든 회원과 마케터는 배정 및 거래되는 DB 정보를 관련 법령 및 동의 범위 내에서만 처리해야 하며, 무단 유출·재판매 시 즉시 자격 박탈 및 법적 책임을 집니다.</p>
+        `
+    }
+};
+
+function openPolicyModal(docType) {
+    const doc = DATUM_LEGAL_DOCS[docType] || DATUM_LEGAL_DOCS.terms;
+    const t = document.getElementById('policyModalTitle');
+    const b = document.getElementById('policyModalBody');
+    if (t) t.innerText = doc.title;
+    if (b) b.innerHTML = doc.html;
+    const m = document.getElementById('datumPolicyModal');
+    if (m) m.classList.remove('hidden');
+}
+
 // 공통 보안 가드 및 세션 활동 동기화
 (function initProductPageGuard() {
     document.addEventListener('contextmenu', e => e.preventDefault());
@@ -298,6 +326,7 @@ async function submitMarketerVerification(e) {
             body: JSON.stringify({
                 action: "applyMarketer",
                 userId: loggedUser.userId,
+                sessionId: localStorage.getItem('datum_session_id') || "",
                 name: loggedUser.name,
                 phone: loggedUser.phone || "",
                 email: loggedUser.email || "",
@@ -346,6 +375,7 @@ function refreshManageTabAccess() {
         guardBox.classList.add('hidden');
         workspace.classList.remove('hidden');
         loadMyRegisteredProducts();
+        loadMarketerSalesSummary();
     } else {
         guardBox.classList.remove('hidden');
         workspace.classList.add('hidden');
@@ -372,6 +402,7 @@ async function submitNewProduct(e) {
             body: JSON.stringify({
                 action: "registerProduct",
                 userId: loggedUser.userId,
+                sessionId: localStorage.getItem('datum_session_id') || "",
                 category: document.getElementById('newPrdCategory').value,
                 dbType: document.getElementById('newPrdName').value.trim(),
                 price: Number(document.getElementById('newPrdPrice').value),
@@ -475,6 +506,7 @@ async function saveProductUpdate(productId, idx) {
             body: JSON.stringify({
                 action: "updateProduct",
                 userId: loggedUser.userId,
+                sessionId: localStorage.getItem('datum_session_id') || "",
                 productId: productId,
                 category: document.getElementById(`upd_cat_${idx}`).value,
                 dbType: document.getElementById(`upd_name_${idx}`).value.trim(),
@@ -503,6 +535,7 @@ async function deleteMyProduct(productId) {
             body: JSON.stringify({
                 action: "deleteProduct",
                 userId: loggedUser.userId,
+                sessionId: localStorage.getItem('datum_session_id') || "",
                 productId: productId
             })
         });
@@ -512,6 +545,33 @@ async function deleteMyProduct(productId) {
         loadMyRegisteredProducts();
     } catch (e) {
         alert("삭제 중 오류가 발생했습니다.");
+    }
+}
+
+async function loadMarketerSalesSummary() {
+    if (!loggedUser || !loggedUser.userId) return;
+    const tbody = document.getElementById('marketerSalesSummaryBody');
+    if (!tbody) return;
+    const sessionId = localStorage.getItem('datum_session_id') || "";
+    try {
+        const res = await fetch(`${GAS_WEBAPP_URL}?mode=marketerSalesSummary&userId=${encodeURIComponent(loggedUser.userId)}&sessionId=${encodeURIComponent(sessionId)}`);
+        const data = await res.json();
+        const rows = Array.isArray(data) ? data : (Array.isArray(data && data.items) ? data.items : []);
+        if (rows.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="5" class="center" style="padding:24px; color:#888888;">등록된 상품의 누적 주문 집계 내역이 없습니다.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = rows.map(r => `
+            <tr>
+                <td style="font-weight:600; color:#111111;">${escHtml(r.dbType || '-')}</td>
+                <td class="num">${Number(r.totalOrders || 0).toLocaleString()}건</td>
+                <td class="num" style="font-weight:600;">${Number(r.approvedOrders || 0).toLocaleString()}건</td>
+                <td class="num">${Number(r.totalQty || 0).toLocaleString()}건</td>
+                <td class="center">${renderSaleStatusTag(r.saleStatus || '판매중')}</td>
+            </tr>
+        `).join('');
+    } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="5" class="center" style="padding:24px; color:#888888;">주문 집계를 불러오지 못했습니다.</td></tr>`;
     }
 }
 
