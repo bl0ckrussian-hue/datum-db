@@ -477,7 +477,7 @@ function renderDBList(dbs) {
             <table class="datum-table">
                 <thead>
                     <tr>
-                        <th class="center" style="width:52px;">No.</th>
+                        <th class="center" style="width:52px;">번호</th>
                         <th>배분날짜</th>
                         <th>연락처</th>
                         <th class="center">권역</th>

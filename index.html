@@ -14,7 +14,6 @@
         <div class="datum-container datum-header-inner">
             <button type="button" onclick="switchView('main')" class="datum-brand" aria-label="DATUM 홈">
                 <span class="datum-wordmark">DATUM</span>
-                <span class="datum-brand-sub">HAESONG HOLDINGS</span>
             </button>
 
             <nav class="datum-nav" aria-label="주요 메뉴">
@@ -57,15 +56,13 @@
                 <!-- 중앙 핵심 메뉴 3열 그리드 -->
                 <div>
                     <div style="text-align:center; margin-bottom:28px;">
-                        <span class="datum-kicker">B2B DB OPEN MARKETPLACE</span>
-                        <h1 class="datum-title-xl" style="margin-top:8px;">데이텀 DB 거래 · 무인 배분 센터</h1>
+                        <h1 class="datum-title-xl">데이텀 DB 거래 · 무인 배분 센터</h1>
                     </div>
 
                     <div class="datum-portal-grid">
                         <a href="db_products.html" class="datum-portal-card">
                             <div>
-                                <span class="datum-kicker">CATALOG · SUPPLIER</span>
-                                <h2 class="datum-title-lg" style="margin-top:12px;">DB상품 · 마케터</h2>
+                                <h2 class="datum-title-lg">DB상품 · 마케터</h2>
                                 <p class="datum-subtitle">사업자·제3자 제공동의 검증 마케터의 DB상품 명세 열람 및 상품 등록</p>
                             </div>
                             <div class="datum-portal-card-foot">
@@ -76,8 +73,7 @@
 
                         <div role="button" tabindex="0" onclick="switchView('order')" onkeydown="if(event.key==='Enter') switchView('order')" class="datum-portal-card">
                             <div>
-                                <span class="datum-kicker">ORDER · 7 REGIONS</span>
-                                <h2 class="datum-title-lg" style="margin-top:12px;">DB 주문신청</h2>
+                                <h2 class="datum-title-lg">DB 주문신청</h2>
                                 <p class="datum-subtitle">실시간 연동 DB상품 견적 계산 및 7대 통합 권역별 희망 수량 직접 배분</p>
                             </div>
                             <div class="datum-portal-card-foot">
@@ -88,8 +84,7 @@
 
                         <div role="button" tabindex="0" onclick="openDbAssign()" onkeydown="if(event.key==='Enter') openDbAssign()" class="datum-portal-card">
                             <div>
-                                <span class="datum-kicker">ASSIGNMENT · 30 DAYS</span>
-                                <h2 class="datum-title-lg" style="margin-top:12px;">고객정보관리</h2>
+                                <h2 class="datum-title-lg">고객정보관리</h2>
                                 <p class="datum-subtitle">배정 DB 열람, 비공개 녹취 스트리밍 청취, 불량 DB A/S 신청 및 증빙 제출</p>
                             </div>
                             <div class="datum-portal-card-foot">
@@ -104,8 +99,7 @@
                 <div id="mainLiveProductsBox">
                     <div style="display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin-bottom:14px; flex-wrap:wrap;">
                         <div>
-                            <span class="datum-kicker">LIVE INVENTORY</span>
-                            <h2 class="datum-title-md" style="margin-top:4px;">실시간 등록 DB상품 현황</h2>
+                            <h2 class="datum-title-md">실시간 등록 DB상품 현황</h2>
                         </div>
                         <div style="display:flex; align-items:center; gap:8px;">
                             <button type="button" onclick="loadDynamicOrderProducts()" class="datum-btn datum-btn-secondary datum-btn-xs">새로고침</button>
@@ -138,27 +132,23 @@
                 <div id="myQuotaSummaryBox" class="hidden">
                     <div style="display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin-bottom:14px; flex-wrap:wrap;">
                         <div>
-                            <span class="datum-kicker">QUOTA SUMMARY</span>
-                            <h3 class="datum-title-md" style="margin-top:4px;">나의 잔여 배정수량 요약</h3>
+                            <h3 class="datum-title-md">나의 잔여 배정수량 요약</h3>
                         </div>
                         <button type="button" onclick="loadMyQuotaSummary()" class="datum-btn datum-btn-secondary datum-btn-xs">수량 새로고침</button>
                     </div>
                     <div class="datum-quota-grid">
                         <div class="datum-quota-cell">
-                            <span class="datum-kicker">CLOSING QUOTA</span>
-                            <span style="display:block; margin-top:4px; font-size:12px; color:#666666;">총 공급예정 (마감수량)</span>
+                            <span style="display:block; font-size:12px; font-weight:600; color:#555555;">총 공급예정 (마감수량)</span>
                             <strong id="quotaClosingQty" class="datum-quota-num">0건</strong>
                             <span id="quotaSupplyDetail" class="tnum" style="display:block; margin-top:4px; font-size:11.5px; color:#888888;">신청 0 · 추가 0</span>
                         </div>
                         <div class="datum-quota-cell">
-                            <span class="datum-kicker">REGIONAL REMAINING</span>
-                            <span style="display:block; margin-top:4px; font-size:12px; color:#666666;">권역별 잔여 대기수량 합계</span>
+                            <span style="display:block; font-size:12px; font-weight:600; color:#555555;">권역별 잔여 대기수량 합계</span>
                             <strong id="quotaRemainTotal" class="datum-quota-num">0건</strong>
                             <span id="quotaRegionBreakdown" class="tnum" style="display:block; margin-top:4px; font-size:11.5px; color:#666666; line-height:1.5;">배정 대기 권역 없음</span>
                         </div>
                         <div class="datum-quota-cell">
-                            <span class="datum-kicker">AFTER-SALES APPROVED</span>
-                            <span style="display:block; margin-top:4px; font-size:12px; color:#666666;">A/S 승인수량</span>
+                            <span style="display:block; font-size:12px; font-weight:600; color:#555555;">A/S 승인수량</span>
                             <strong id="quotaAsQty" class="datum-quota-num">0건</strong>
                             <span id="quotaSupplyState" style="display:block; margin-top:4px; font-size:11.5px; color:#888888;">공급상태 확인중</span>
                         </div>
@@ -169,8 +159,7 @@
                 <div id="myOrderHistoryBox" class="hidden">
                     <div style="display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin-bottom:14px;">
                         <div>
-                            <span class="datum-kicker">ORDER LEDGER</span>
-                            <h3 class="datum-title-md" style="margin-top:4px;">나의 DB 주문신청 내역</h3>
+                            <h3 class="datum-title-md">나의 DB 주문신청 내역</h3>
                         </div>
                         <button type="button" onclick="loadMyOrders()" class="datum-btn datum-btn-secondary datum-btn-xs">새로고침</button>
                     </div>
@@ -200,8 +189,7 @@
             <section id="viewOrder" class="hidden" style="max-width:920px; margin:0 auto;">
                 <div style="display:flex; align-items:flex-end; justify-content:space-between; gap:16px; padding-bottom:20px; margin-bottom:24px; border-bottom:1px solid #111111; flex-wrap:wrap;">
                     <div>
-                        <span class="datum-kicker">ORDER &amp; CALCULATOR</span>
-                        <h2 class="datum-title-xl" style="margin-top:6px;">DB 주문신청</h2>
+                        <h2 class="datum-title-xl">DB 주문신청</h2>
                         <p class="datum-subtitle">비로그인 상태에서도 단가·수량 견적을 자유롭게 계산할 수 있으며, 주문신청 시 회원 승인 여부를 검증합니다.</p>
                     </div>
                     <div style="display:flex; align-items:center; gap:8px;">
@@ -253,7 +241,6 @@
                     <!-- 실시간 견적 요약 -->
                     <div class="datum-panel-surface" style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; border-color:#111111;">
                         <div style="min-width:0;">
-                            <span class="datum-kicker" style="margin-bottom:4px;">ESTIMATED TOTAL</span>
                             <span id="orderSummaryText" style="display:block; font-size:12.5px; color:#666666;">상품을 선택해주세요</span>
                             <span style="display:inline-block; margin-top:4px; font-size:13px; font-weight:600; color:#111111;">
                                 총 주문 수량 <span id="orderTotalQtyDisplay" class="tnum">0</span>건
@@ -281,8 +268,7 @@
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="3" y1="3" x2="15" y2="15"/><line x1="15" y1="3" x2="3" y2="15"/></svg>
             </button>
 
-            <span class="datum-kicker">REGIONAL ALLOCATION</span>
-            <h3 id="regionAllocTitle" class="datum-title-lg" style="margin-top:6px;">7대 통합 권역 수량 배분</h3>
+            <h3 id="regionAllocTitle" class="datum-title-lg">7대 통합 권역 수량 배분</h3>
             <p class="datum-subtitle">희망 권역별 신청 수량을 입력하세요. 미배분 잔여 수량이 <strong style="color:#111111;">0건</strong>이 되면 주문확정이 활성화됩니다.</p>
 
             <div class="datum-alloc-summary">
@@ -369,8 +355,7 @@
             <button type="button" onclick="closeModal('orderConfirmModal')" class="datum-modal-close" aria-label="닫기">
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="3" y1="3" x2="15" y2="15"/><line x1="15" y1="3" x2="3" y2="15"/></svg>
             </button>
-            <span class="datum-kicker">ORDER CONFIRMED</span>
-            <h3 id="orderConfirmTitle" class="datum-title-lg" style="margin-top:6px;">DB 주문접수 및 무통장 입금 안내</h3>
+            <h3 id="orderConfirmTitle" class="datum-title-lg">DB 주문접수 및 무통장 입금 안내</h3>
             <p class="datum-subtitle" style="margin-bottom:18px;">아래 계좌로 입금을 완료하시면 관리자 확인 및 승인 즉시 7대 권역 배정이 시작됩니다.</p>
 
             <div class="datum-panel-surface" style="display:flex; flex-direction:column; gap:10px; font-size:12.5px; border-color:#111111;">
@@ -387,7 +372,7 @@
                     <span id="confirmModalDepositor" style="font-weight:500; color:#111111;">-</span>
                 </div>
                 <div style="padding-top:10px; border-top:1px solid #E5E5E5; display:flex; flex-direction:column; gap:6px;">
-                    <span class="datum-kicker">BANK TRANSFER ACCOUNT</span>
+                    <span style="font-size:11.5px; font-weight:600; color:#666666;">무통장 입금 계좌</span>
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
                         <strong id="confirmModalBankLine" class="tnum" style="font-size:14px; color:#111111;">-</strong>
                         <button type="button" onclick="copyDatumBankAccount()" class="datum-btn datum-btn-outline-dark datum-btn-xs">계좌 복사</button>
@@ -407,8 +392,7 @@
             <button type="button" onclick="closeModal('loginModal')" class="datum-modal-close" aria-label="닫기">
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="3" y1="3" x2="15" y2="15"/><line x1="15" y1="3" x2="3" y2="15"/></svg>
             </button>
-            <span class="datum-kicker">MEMBER ACCESS</span>
-            <h3 id="loginModalTitle" class="datum-title-lg" style="margin-top:6px; margin-bottom:20px;">DATUM 로그인</h3>
+            <h3 id="loginModalTitle" class="datum-title-lg" style="margin-bottom:20px;">DATUM 로그인</h3>
             <div style="display:flex; flex-direction:column; gap:12px;">
                 <div>
                     <label for="loginId" class="datum-label">아이디</label>
@@ -436,8 +420,7 @@
             <button type="button" onclick="closeModal('findIdModal')" class="datum-modal-close" aria-label="닫기">
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="3" y1="3" x2="15" y2="15"/><line x1="15" y1="3" x2="3" y2="15"/></svg>
             </button>
-            <span class="datum-kicker">ACCOUNT RECOVERY</span>
-            <h3 class="datum-title-lg" style="margin-top:6px;">아이디 찾기</h3>
+            <h3 class="datum-title-lg">아이디 찾기</h3>
             <p class="datum-subtitle" style="margin-bottom:18px;">성명과 연락처를 입력하시면 등록된 이메일로 아이디를 안내해 드립니다.</p>
             <div style="display:flex; flex-direction:column; gap:12px;">
                 <input id="findIdName" type="text" placeholder="성명 입력" class="datum-input">
@@ -453,8 +436,7 @@
             <button type="button" onclick="closeModal('findPwModal')" class="datum-modal-close" aria-label="닫기">
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="3" y1="3" x2="15" y2="15"/><line x1="15" y1="3" x2="3" y2="15"/></svg>
             </button>
-            <span class="datum-kicker">PASSWORD RESET</span>
-            <h3 class="datum-title-lg" style="margin-top:6px;">비밀번호 찾기</h3>
+            <h3 class="datum-title-lg">비밀번호 찾기</h3>
             <p class="datum-subtitle" style="margin-bottom:18px;">성명과 연락처를 입력하시면 등록된 이메일로 아이디와 임시비밀번호를 발송합니다.</p>
             <div style="display:flex; flex-direction:column; gap:12px;">
                 <input id="findPwName" type="text" placeholder="성명 입력" class="datum-input">
@@ -470,8 +452,7 @@
             <button type="button" onclick="closeModal('signupModal')" class="datum-modal-close" aria-label="닫기">
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="3" y1="3" x2="15" y2="15"/><line x1="15" y1="3" x2="3" y2="15"/></svg>
             </button>
-            <span class="datum-kicker">REGISTRATION</span>
-            <h3 class="datum-title-lg" style="margin-top:6px; margin-bottom:18px;">회원가입</h3>
+            <h3 class="datum-title-lg" style="margin-bottom:18px;">회원가입</h3>
             <div style="display:flex; flex-direction:column; gap:12px;">
                 <div>
                     <label for="regUserId" class="datum-label">로그인 아이디</label>
@@ -539,8 +520,7 @@
             <button type="button" onclick="closeModal('memberInfoModal')" class="datum-modal-close" aria-label="닫기">
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="3" y1="3" x2="15" y2="15"/><line x1="15" y1="3" x2="3" y2="15"/></svg>
             </button>
-            <span class="datum-kicker">PROFILE</span>
-            <h3 class="datum-title-lg" style="margin-top:6px; margin-bottom:18px;">회원정보 수정</h3>
+            <h3 class="datum-title-lg" style="margin-bottom:18px;">회원정보 수정</h3>
             <div style="display:flex; flex-direction:column; gap:10px;">
                 <input id="editPosition" type="text" placeholder="직책" class="datum-input">
                 <input id="editCompany" type="text" placeholder="소속 회사" class="datum-input">
@@ -559,8 +539,7 @@
             <button type="button" onclick="closeModal('datumPolicyModal')" class="datum-modal-close" aria-label="닫기">
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="3" y1="3" x2="15" y2="15"/><line x1="15" y1="3" x2="3" y2="15"/></svg>
             </button>
-            <span class="datum-kicker">LEGAL &amp; COMPLIANCE</span>
-            <h3 id="policyModalTitle" class="datum-title-lg" style="margin-top:6px; margin-bottom:14px;">서비스 이용약관</h3>
+            <h3 id="policyModalTitle" class="datum-title-lg" style="margin-bottom:14px;">서비스 이용약관</h3>
             <div id="policyModalBody" style="max-height:52vh; overflow-y:auto; padding:16px; border:1px solid #E5E5E5; background:#FAFAFA; font-size:12.5px; color:#333333; line-height:1.7;"></div>
             <div style="margin-top:16px;">
                 <button type="button" onclick="closeModal('datumPolicyModal')" class="datum-btn datum-btn-full">닫기</button>
@@ -571,8 +550,7 @@
     <!-- 29분 미활동 자동 로그아웃 경고 모달 -->
     <div id="sessionWarningModal" class="hidden datum-modal-backdrop" style="z-index:100;" role="dialog" aria-modal="true">
         <div class="datum-modal" style="text-align:center;">
-            <span class="datum-kicker">SESSION SECURITY</span>
-            <h3 class="datum-title-lg" style="margin-top:8px;">자동 로그아웃 안내</h3>
+            <h3 class="datum-title-lg">자동 로그아웃 안내</h3>
             <p class="datum-subtitle" style="margin-top:12px; margin-bottom:22px;">
                 장시간 활동이 감지되지 않아 <strong id="logoutCountdown" class="tnum" style="color:#9B1C1C; font-size:18px;">60</strong>초 후<br>자동으로 로그아웃됩니다.
             </p>
@@ -599,7 +577,7 @@
             <span class="datum-divider-v" aria-hidden="true"></span>
             <button type="button" onclick="openPolicyModal('privacy')" class="datum-footer-link">개인정보처리방침</button>
         </div>
-        <p style="margin:8px 0 0;">&copy; 2026 Haesong Holdings Co., Ltd. All rights reserved.</p>
+        <p style="margin:8px 0 0;">&copy; 2026 (주)해송홀딩스</p>
     </footer>
 
     <script src="./datum_main.js?v=20261224_v2"></script>
