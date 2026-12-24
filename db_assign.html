@@ -2,363 +2,121 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>데이텀(DATUM) - 배정 DB 및 AS 관리</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>DATUM — 배정 DB 및 A/S 관리 | (주)해송홀딩스</title>
+    <link rel="stylesheet" href="./datum_boutique.css?v=20261224_v1">
     <style>
-        body {
-            -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none;
-            font-family: 'Malgun Gothic', sans-serif; background-color: #FFFFFF; color: #0F172A; word-break: keep-all;
+        .assign-desktop { display: block; }
+        .assign-mobile { display: none; }
+        @media (max-width: 1279px) {
+            .assign-desktop { display: none; }
+            .assign-mobile { display: block; }
         }
-        .capture-protect-mode { filter: blur(15px) !important; opacity: 0.1 !important; pointer-events: none !important; }
+        .assign-floating-save {
+            position: fixed;
+            right: 20px;
+            bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+            z-index: 50;
+        }
     </style>
 </head>
-<body class="min-h-screen flex flex-col bg-white relative">
+<body class="datum-shell datum-protected">
 
-    <header class="bg-white border-b border-slate-200 px-3.5 py-3.5 sticky top-0 z-40 flex justify-between items-center whitespace-nowrap">
-        <div class="flex items-center space-x-2">
-            <div class="w-7 h-7 rounded bg-blue-600 text-white font-black flex items-center justify-center text-sm">D</div>
-            <h1 class="text-sm sm:text-base xl:text-lg font-black text-slate-900">나의 배정 DB 리스트</h1>
-        </div>
-        <div class="flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-            <span id="agentNameDisplay" class="font-bold text-xs sm:text-sm text-slate-800">로딩 중...</span>
+    <!-- 상단 헤더 -->
+    <header class="datum-header">
+        <div class="datum-container-wide datum-header-inner">
+            <div style="display:flex; align-items:center; gap:14px; min-width:0;">
+                <a href="index.html" class="datum-brand" style="min-height:44px;">
+                    <span class="datum-wordmark">DATUM</span>
+                </a>
+                <span class="datum-divider-v" aria-hidden="true"></span>
+                <div style="min-width:0;">
+                    <h1 style="margin:0; font-size:14.5px; font-weight:600; color:#111111; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">나의 배정 DB · A/S 관리</h1>
+                </div>
+            </div>
+
+            <div class="datum-auth-bar">
+                <span class="datum-tag">
+                    <span class="datum-dot"></span>
+                    <span id="agentNameDisplay">로딩 중...</span>
+                </span>
+                <button type="button" onclick="window.close(); if(!window.closed) location.href='index.html';" class="datum-btn datum-btn-secondary datum-btn-xs">닫기</button>
+            </div>
         </div>
     </header>
 
-    <main class="w-full p-3 xl:p-6 flex-grow overflow-x-auto pb-28">
-        <div id="dbContainer" class="w-full">
-            <div class="text-center py-20 text-slate-400 font-bold text-sm">데이터를 불러오는 중입니다...</div>
+    <!-- 상단 열람 정책 안내 스트립 -->
+    <section style="background:#FAFAFA; border-bottom:1px solid #E5E5E5;">
+        <div class="datum-container-wide" style="padding-top:14px; padding-bottom:14px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+            <p style="margin:0; font-size:12px; color:#666666;">
+                배정 DB는 배정일 기준 <strong class="tnum" style="color:#111111;">일괄 30일(720시간)</strong> 열람 후 자동 회수됩니다. 화면 캡처 및 외부 유출이 금지됩니다.
+            </p>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <span id="assignedCountSummary" class="datum-tag datum-tag-surface tnum">총 0건</span>
+                <button type="button" onclick="loadAssignedDBs()" class="datum-btn datum-btn-secondary datum-btn-xs">목록 새로고침</button>
+            </div>
+        </div>
+    </section>
+
+    <main class="datum-main" style="padding-top:24px; padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px));">
+        <div class="datum-container-wide">
+            <div id="dbContainer">
+                <div class="datum-panel-surface" style="text-align:center; padding:60px 20px; color:#888888;">
+                    배정된 DB 데이터를 불러오는 중입니다...
+                </div>
+            </div>
         </div>
     </main>
 
-    <!-- 우측 하단 저장 버튼 -->
-    <div class="fixed bottom-5 right-5 z-50">
-        <button id="globalSaveBtn" onclick="saveAllChanges()" class="bg-blue-600 hover:bg-blue-700 text-white font-black py-3.5 px-6 rounded-full shadow-lg transition flex items-center gap-2 whitespace-nowrap">
-            <span id="globalSaveText" class="text-xs sm:text-sm">💾 변경사항 및 AS신청 저장</span>
+    <!-- 우측 하단 일괄 저장 버튼 -->
+    <div class="assign-floating-save">
+        <button type="button" id="globalSaveBtn" onclick="saveAllChanges()" class="datum-btn" style="min-height:48px; padding:0 24px;">
+            <span id="globalSaveText">변경사항 및 A/S 신청 저장</span>
         </button>
     </div>
 
-    <script>
-        const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbxM8jHtjpXz91t6X-l54CNSoPKAVMuvpoqb3_V5V71X3r7Cx8Ah3OVvyW_fWpCc3T62vg/exec"; 
-        const currentAgent = localStorage.getItem('rion_logged_user');
-        let modifiedRows = new Set();
-        let currentDBList = [];
+    <!-- A/S 사유 및 증빙서류 업로드 모달 -->
+    <div id="asDetailModal" class="hidden datum-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="asModalTitle">
+        <div class="datum-modal datum-modal-lg">
+            <button type="button" onclick="closeAsModal()" class="datum-modal-close" aria-label="닫기">
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="3" y1="3" x2="15" y2="15"/><line x1="15" y1="3" x2="3" y2="15"/></svg>
+            </button>
+            <span class="datum-kicker">AFTER-SALES REQUEST</span>
+            <h3 id="asModalTitle" class="datum-title-lg" style="margin-top:6px;">A/S 사유 및 증빙서류 제출</h3>
+            <p id="asModalMeta" class="datum-subtitle" style="margin-bottom:18px;"></p>
 
-        if (!currentAgent) {
-            alert('메인 홈페이지에서 로그인을 먼저 진행해주세요.');
-            window.location.href = 'index.html';
-        } else {
-            document.getElementById('agentNameDisplay').innerText = `${currentAgent} 님`;
-            loadAssignedDBs();
-        }
-
-        // ⭐️ 구글 드라이브 링크에서 파일 고유 ID를 정확히 추출하여 PC & 모바일 모두 작동하는 URL 생성
-        function extractDriveFileId(url) {
-            if (!url) return "";
-            const match1 = url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-            if (match1 && match1[1]) return match1[1];
-            const match2 = url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
-            if (match2 && match2[1]) return match2[1];
-            return "";
-        }
-
-        function buildAudioPlayerHtml(rawUrl, isMobile, index) {
-            const fileId = extractDriveFileId(rawUrl);
-            if (!fileId) {
-                return `<div class="w-full h-10 flex items-center justify-center bg-slate-100 rounded border border-slate-200 text-[11px] text-slate-400 font-bold">녹취 없음</div>`;
-            }
-            
-            const previewUrl = `https://drive.google.com/file/d/${fileId}/preview`;
-
-            if (isMobile) {
-                // ⭐️ 모바일: 구글 드라이브를 거치지 않고 앱스크립트에서 음원을 직접 받아와 100% 재생
-                return `
-                    <div id="m_audio_box_${index}" class="w-full bg-slate-100 p-2 rounded-lg border border-slate-200">
-                        <button type="button" id="m_audio_btn_${index}" onclick="playMobileAudio('${fileId}', ${index})" class="w-full bg-blue-600 active:bg-blue-700 text-white font-bold py-2.5 px-3 rounded-lg text-xs flex items-center justify-center gap-1.5 shadow-sm transition">
-                            <span>🎧 터치하여 녹취 바로듣기</span>
-                        </button>
-                        <div id="m_audio_player_wrap_${index}" class="hidden mt-1"></div>
-                    </div>
-                `;
-            } else {
-                // PC: 기존 인라인 플레이어 그대로 유지
-                return `
-                    <div class="flex items-center gap-1.5 w-full">
-                        <span class="text-xs font-bold text-slate-700 shrink-0">🎧 녹취</span>
-                        <div class="flex-grow relative overflow-hidden h-10 rounded border border-slate-300 bg-[#141414]">
-                            <iframe src="${previewUrl}" style="position: absolute; top: -20px; left: 0; width: 100%; height: 150px; border: none;" allow="autoplay"></iframe>
-                            <div class="absolute top-0 right-0 w-[45px] h-full bg-[#141414] z-10"></div>
-                        </div>
-                    </div>
-                `;
-            }
-        }
-
-        // ⭐️ 모바일에서 버튼 터치 시 앱스크립트로부터 음원 데이터를 직접 받아와 즉시 재생하는 함수
-        async function playMobileAudio(fileId, index) {
-            const btn = document.getElementById(`m_audio_btn_${index}`);
-            const wrap = document.getElementById(`m_audio_player_wrap_${index}`);
-            if (!btn || !wrap) return;
-
-            btn.disabled = true;
-            btn.innerText = "⏳ 녹취 불러오는 중... (1~2초 소요)";
-            btn.className = "w-full bg-slate-500 text-white font-bold py-2.5 px-3 rounded-lg text-xs flex items-center justify-center gap-1.5";
-
-            try {
-                const res = await fetch(`${GAS_WEBAPP_URL}?mode=getAudio&fileId=${encodeURIComponent(fileId)}`);
-                const data = await res.json();
-
-                if (data.success && data.base64) {
-                    // Base64 데이터를 스마트폰 메모리(Blob URL)로 변환하여 오디오 플레이어에 주입 (구글 로그인/쿠키 완벽 우회)
-                    const byteChars = atob(data.base64);
-                    const byteNumbers = new Array(byteChars.length);
-                    for (let i = 0; i < byteChars.length; i++) {
-                        byteNumbers[i] = byteChars.charCodeAt(i);
-                    }
-                    const byteArray = new Uint8Array(byteNumbers);
-                    const blob = new Blob([byteArray], { type: data.mimeType || 'audio/mp4' });
-                    const audioBlobUrl = URL.createObjectURL(blob);
-
-                    btn.classList.add('hidden');
-                    wrap.classList.remove('hidden');
-                    wrap.innerHTML = `
-                        <audio id="m_audio_el_${index}" controls controlsList="nodownload" autoplay playsinline class="w-full h-10">
-                            <source src="${audioBlobUrl}" type="${data.mimeType || 'audio/mp4'}">
-                        </audio>
-                    `;
-                    const audioEl = document.getElementById(`m_audio_el_${index}`);
-                    if (audioEl) audioEl.play().catch(() => {});
-                } else {
-                    alert("녹취 로드 실패: " + (data.error || "파일을 찾을 수 없습니다."));
-                    btn.disabled = false;
-                    btn.innerText = "🎧 다시 시도하기";
-                }
-            } catch (err) {
-                alert("통신 오류가 발생했습니다. 다시 눌러주세요.");
-                btn.disabled = false;
-                btn.innerText = "🎧 터치하여 녹취 바로듣기";
-                btn.className = "w-full bg-blue-600 text-white font-bold py-2.5 px-3 rounded-lg text-xs flex items-center justify-center gap-1.5";
-            }
-        }
-
-        async function loadAssignedDBs() {
-            modifiedRows.clear();
-            try {
-                const response = await fetch(`${GAS_WEBAPP_URL}?agent=${encodeURIComponent(currentAgent)}`);
-                const data = await response.json();
-                currentDBList = data || [];
-                renderDBList(currentDBList);
-            } catch (error) {
-                document.getElementById('dbContainer').innerHTML = `<div class="text-center py-20 text-rose-500 font-bold">데이터 로드 오류</div>`;
-            }
-        }
-
-        function generateAsReasonSelect(id, val, index) {
-            return `
-                <select id="${id}" onchange="markModified(${index})" class="w-full p-2 border border-slate-300 rounded-lg text-xs font-bold text-slate-800 bg-white focus:border-blue-600 focus:outline-none">
-                    <option value="" ${val===''?'selected':''}>- 정상진행 (AS신청 시 사유선택) -</option>
-                    <option value="결번/없는번호" ${val==='결번/없는번호'?'selected':''}>AS신청: 결번/없는번호</option>
-                    <option value="신청자본인아님" ${val==='신청자본인아님'?'selected':''}>AS신청: 신청자 본인 아님</option>
-                    <option value="설계사/동종업계" ${val==='설계사/동종업계'?'selected':''}>AS신청: 설계사/동종업계</option>
-                    <option value="장기부재" ${val==='장기부재'?'selected':''}>AS신청: 장기부재</option>
-                    <option value="초기거절/불량" ${val==='초기거절/불량'?'selected':''}>AS신청: 초기거절/불량</option>
-                </select>
-            `;
-        }
-
-        function renderDBList(dbs) {
-            const container = document.getElementById('dbContainer');
-            if (!dbs || dbs.length === 0) {
-                container.innerHTML = "<div class='text-center py-20 text-slate-400 font-bold text-sm'>현재 배정된 DB가 없습니다.</div>";
-                return;
-            }
-
-            let desktopHtml = '';
-            let mobileHtml = '';
-
-            dbs.forEach((db, index) => {
-                const valAsReason = db.asReason || '';
-                const valNote = db.note || '';
-                const approvalBadge = db.asApproval
-                    ? `<span class="px-2 py-0.5 rounded text-[11px] font-bold whitespace-nowrap ${db.asApproval==='승인'?'bg-emerald-100 text-emerald-700':(db.asApproval==='반려'?'bg-rose-100 text-rose-700':'bg-amber-100 text-amber-700')}">AS ${db.asApproval}</span>`
-                    : `<span class="text-slate-400 text-[11px] whitespace-nowrap">정상</span>`;
-
-                // 1. PC 뷰
-                desktopHtml += `
-                    <tr class="bg-white border-b border-slate-200">
-                        <td class="p-2.5 border-r border-slate-200 font-bold text-slate-500">${index + 1}</td>
-                        <td class="p-2.5 border-r border-slate-200">${db.assignDate || '-'}</td>
-                        <td class="p-2.5 border-r border-slate-200 font-bold text-blue-600">${db.phone || '-'}</td>
-                        <td class="p-2.5 border-r border-slate-200 font-bold">${db.region || '-'}</td>
-                        <td class="p-2.5 border-r border-slate-200 font-black text-slate-900">${db.customerName || '-'}</td>
-                        <td class="p-2.5 border-r border-slate-200">${db.sido || ''} ${db.gugun || ''} ${db.dong || ''}</td>
-                        <td class="p-2.5 border-r border-slate-200">${db.birth || '-'} / ${db.gender || '-'}</td>
-                        <td class="p-2.5 border-r border-slate-200 text-left whitespace-normal text-[11px]">${db.memo || '-'}</td>
-                        <td class="p-2.5 border-r border-slate-200">${approvalBadge}</td>
-                        <td class="p-2.5 text-blue-600 font-bold text-[11px]">${db.timeLimit || '30일'}</td>
-                    </tr>
-                    <tr class="border-b-2 border-slate-300 bg-slate-50/70">
-                        <td colspan="10" class="p-2">
-                            <div id="edit_area_${index}" class="flex items-center gap-2.5 p-1.5 rounded-lg">
-                                <div class="w-[24%]">
-                                    ${buildAudioPlayerHtml(db.audioUrl, false, index)}
-                                </div>
-                                <div class="w-[20%]">
-                                    ${generateAsReasonSelect(`asReason_${index}`, valAsReason, index)}
-                                </div>
-                                <div class="w-[32%]">
-                                    <input type="text" id="note_${index}" value="${valNote}" onchange="markModified(${index})" placeholder="상담메모 또는 AS 신청 근거 입력" class="w-full p-2 border border-slate-300 rounded-lg text-xs bg-white focus:border-blue-600 focus:outline-none">
-                                </div>
-                                <div class="w-[24%] flex items-center gap-1.5">
-                                    <input type="file" id="asFile_${index}" accept="audio/*,image/*,.mp3,.m4a,.wav,.jpg,.png,.pdf" onchange="markModified(${index})" class="text-[11px] text-slate-600 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-slate-200 file:text-slate-800 hover:file:bg-slate-300">
-                                    ${db.asFileUrl ? `<a href="${db.asFileUrl}" target="_blank" class="text-[11px] font-bold text-blue-600 underline shrink-0">첨부확인</a>` : ''}
-                                </div>
-                            </div>
-                        </td>
-                    </tr>
-                `;
-
-                // 2. 모바일 뷰
-                mobileHtml += `
-                    <div id="m_edit_area_${index}" class="bg-white rounded-xl border border-slate-200 p-4 mb-3.5 shadow-sm">
-                        <div class="flex justify-between items-center pb-2.5 mb-2.5 border-b border-slate-100">
-                            <div class="flex items-center gap-1.5">
-                                <span class="text-xs font-bold text-slate-400">#${index + 1}</span>
-                                <span class="font-black text-base text-slate-900">${db.customerName || '-'}</span>
-                                <span class="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded font-bold whitespace-nowrap">${db.region || '-'}</span>
-                            </div>
-                            <div class="flex items-center gap-1.5 shrink-0">
-                                ${approvalBadge}
-                            </div>
-                        </div>
-                        <div class="grid grid-cols-2 gap-2 text-xs mb-3 bg-slate-50 p-3 rounded-lg">
-                            <div><span class="text-slate-400 block text-[10px]">연락처 (터치 시 통화)</span><a href="tel:${db.phone}" class="font-bold text-blue-600 underline text-sm">${db.phone || '-'}</a></div>
-                            <div><span class="text-slate-400 block text-[10px]">생년월일/성별</span><span class="font-bold">${db.birth || '-'} / ${db.gender || '-'}</span></div>
-                            <div class="col-span-2"><span class="text-slate-400 block text-[10px]">주소</span><span class="font-bold">${db.sido || ''} ${db.gugun || ''} ${db.dong || ''}</span></div>
-                            <div class="col-span-2"><span class="text-slate-400 block text-[10px]">메모</span><span>${db.memo || '-'}</span></div>
-                            <div class="col-span-2 pt-1 border-t border-slate-200 flex justify-between items-center">
-                                <span class="text-[11px] text-slate-400">배정일: ${db.assignDate || '-'}</span>
-                                <span class="text-blue-600 font-bold text-[11px]">${db.timeLimit || '30일'}</span>
-                            </div>
-                        </div>
-                        <div class="space-y-2.5">
-                            ${buildAudioPlayerHtml(db.audioUrl, true, index)}
-                            ${generateAsReasonSelect(`m_asReason_${index}`, valAsReason, index)}
-                            <input type="text" id="m_note_${index}" value="${valNote}" onchange="markModified(${index})" placeholder="상담메모 또는 AS 신청 근거 입력" class="w-full p-2.5 border border-slate-300 rounded-lg text-xs bg-white">
-                            <div class="flex items-center justify-between pt-1">
-                                <input type="file" id="m_asFile_${index}" accept="audio/*,image/*,.mp3,.m4a,.wav,.jpg,.png,.pdf" onchange="markModified(${index})" class="text-[11px] text-slate-600 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-slate-200 file:text-slate-800">
-                                ${db.asFileUrl ? `<a href="${db.asFileUrl}" target="_blank" class="text-[11px] font-bold text-blue-600 underline whitespace-nowrap ml-2">첨부확인</a>` : ''}
-                            </div>
-                        </div>
-                    </div>
-                `;
-            });
-
-            container.innerHTML = `
-                <div class="hidden xl:block bg-white rounded-xl border border-slate-200 overflow-hidden">
-                    <table class="w-full text-xs text-center border-collapse whitespace-nowrap">
-                        <thead class="bg-slate-100 text-slate-800 border-b border-slate-200 font-bold">
-                            <tr>
-                                <th class="p-2.5 border-r border-slate-200 w-12">No.</th>
-                                <th class="p-2.5 border-r border-slate-200">배분날짜</th>
-                                <th class="p-2.5 border-r border-slate-200">전화번호</th>
-                                <th class="p-2.5 border-r border-slate-200">권역</th>
-                                <th class="p-2.5 border-r border-slate-200">고객명</th>
-                                <th class="p-2.5 border-r border-slate-200">상세주소</th>
-                                <th class="p-2.5 border-r border-slate-200">생년월일/성별</th>
-                                <th class="p-2.5 border-r border-slate-200 w-64">메모</th>
-                                <th class="p-2.5 border-r border-slate-200">AS상태</th>
-                                <th class="p-2.5">유효기간</th>
-                            </tr>
-                        </thead>
-                        <tbody>${desktopHtml}</tbody>
-                    </table>
+            <div style="display:flex; flex-direction:column; gap:14px;">
+                <div>
+                    <label for="asModalReason" class="datum-label">A/S 신청 사유</label>
+                    <select id="asModalReason" class="datum-select">
+                        <option value="">- 정상진행 (A/S 신청 시 사유 선택) -</option>
+                        <option value="결번/없는번호">A/S 신청: 결번/없는번호</option>
+                        <option value="신청자본인아님">A/S 신청: 신청자 본인 아님</option>
+                        <option value="설계사/동종업계">A/S 신청: 설계사/동종업계</option>
+                        <option value="장기부재">A/S 신청: 장기부재</option>
+                        <option value="초기거절/불량">A/S 신청: 초기거절/불량</option>
+                    </select>
                 </div>
-                <div class="block xl:hidden">${mobileHtml}</div>
-            `;
-        }
 
-        function markModified(index) {
-            modifiedRows.add(index);
-            const dEl = document.getElementById(`edit_area_${index}`);
-            if (dEl) dEl.classList.add('bg-blue-50', 'ring-1', 'ring-blue-400');
-            const mEl = document.getElementById(`m_edit_area_${index}`);
-            if (mEl) mEl.classList.add('ring-2', 'ring-blue-500');
-        }
+                <div>
+                    <label for="asModalNote" class="datum-label">상담 메모 및 A/S 근거</label>
+                    <textarea id="asModalNote" rows="3" placeholder="통화 일시, 결번/본인아님 확인 내용 등 구체적인 근거를 입력해 주세요." class="datum-textarea"></textarea>
+                </div>
 
-        function fileToBase64(file) {
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => resolve(reader.result.split(',')[1]);
-                reader.onerror = error => reject(error);
-                reader.readAsDataURL(file);
-            });
-        }
+                <div class="datum-panel-surface">
+                    <label for="asModalFile" class="datum-label">증빙 파일 첨부 (녹취 · 문자캡처 · 이미지 · PDF)</label>
+                    <input type="file" id="asModalFile" accept="audio/*,image/*,.mp3,.m4a,.wav,.jpg,.png,.pdf" class="datum-file-input">
+                    <div id="asModalExistingLink" style="margin-top:8px; font-size:12px;"></div>
+                </div>
 
-        async function saveAllChanges() {
-            if (modifiedRows.size === 0) { alert("변경된 내용이 없습니다."); return; }
-            const btn = document.getElementById('globalSaveBtn');
-            const txt = document.getElementById('globalSaveText');
-            btn.disabled = true;
+                <div style="display:grid; grid-template-columns:1fr 2fr; gap:10px; margin-top:6px;">
+                    <button type="button" onclick="closeAsModal()" class="datum-btn datum-btn-secondary">취소</button>
+                    <button type="button" id="asModalSubmitBtn" onclick="submitSingleAsFromModal()" class="datum-btn">A/S 신청 · 증빙 저장</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
-            const isMobile = window.innerWidth < 1280;
-            const pfx = isMobile ? 'm_' : '';
-            const indexes = Array.from(modifiedRows);
-
-            for (let i = 0; i < indexes.length; i++) {
-                const idx = indexes[i];
-                const dbItem = currentDBList[idx];
-                txt.innerText = `업로드 및 저장 중... (${i + 1}/${indexes.length})`;
-
-                const asReasonVal = document.getElementById(`${pfx}asReason_${idx}`).value;
-                const noteVal = document.getElementById(`${pfx}note_${idx}`).value;
-                const fileInput = document.getElementById(`${pfx}asFile_${idx}`);
-
-                let fileBase64 = "";
-                let fileName = "";
-                let mimeType = "";
-
-                if (fileInput && fileInput.files && fileInput.files.length > 0) {
-                    const f = fileInput.files[0];
-                    fileName = f.name;
-                    mimeType = f.type;
-                    fileBase64 = await fileToBase64(f);
-                }
-
-                const payload = {
-                    action: "submitAsRequest",
-                    agentName: currentAgent,
-                    customerName: dbItem.customerName,
-                    region: dbItem.region,
-                    phone: dbItem.phone,
-                    status: asReasonVal ? "AS신청" : "상담진행",
-                    asReason: asReasonVal,
-                    note: noteVal,
-                    fileBase64: fileBase64,
-                    fileName: fileName,
-                    mimeType: mimeType,
-                    existingFileUrl: dbItem.asFileUrl || ""
-                };
-
-                try {
-                    await fetch(GAS_WEBAPP_URL, { method: 'POST', body: JSON.stringify(payload) });
-                } catch (e) {}
-            }
-
-            alert("저장이 완료되었습니다.");
-            btn.disabled = false;
-            txt.innerText = "💾 변경사항 및 AS신청 저장";
-            loadAssignedDBs();
-        }
-
-        document.addEventListener('contextmenu', e => e.preventDefault());
-        document.addEventListener('selectstart', e => e.preventDefault());
-        window.addEventListener('blur', () => {
-            if (document.activeElement && document.activeElement.tagName === 'IFRAME') return;
-            document.body.classList.add('capture-protect-mode');
-        });
-        window.addEventListener('focus', () => document.body.classList.remove('capture-protect-mode'));
-    </script>
+    <script src="./db_assign.js?v=20261224_v1"></script>
 </body>
 </html>
