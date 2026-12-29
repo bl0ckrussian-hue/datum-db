@@ -989,7 +989,7 @@ input[type="number"],
   z-index: 45;
   background: var(--bg-canvas);
   border-top: 1px solid var(--border-hairline);
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
