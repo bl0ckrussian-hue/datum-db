@@ -21,7 +21,8 @@
     }, global.TOCALL_CONFIG || {});
 
     const PFX = CFG.STORAGE_PREFIX || 'tocall_';
-    const KEY_STATE = PFX + 'state_v1';
+    const KEY_STATE_LEGACY = PFX + 'state_v1';
+    const KEY_STATE = PFX + 'state_prod_v2';
     const KEY_TOKEN = PFX + 'session_token';
     const KEY_USER = PFX + 'user_name';
     const KEY_UID = PFX + 'user_id';
@@ -188,60 +189,23 @@
         return '***-****-****';
     }
 
-    function createInitialState() {
-        const t0 = todayStr(0), t1 = todayStr(-1), t2 = todayStr(-2), ym = t0.slice(0, 7);
+    function createEmptyState() {
+        const ym = todayStr(0).slice(0, 7);
         return {
-            branchName: '서울 강남 1지사',
+            branchName: '본사 지사',
             settings: {
                 allocBatchSize: 3, holdMinutes: 60, autoSkipSec: 30, reassignDays: 3, minRecSec: 5,
-                appLatestVersion: CFG.APK_VERSION, appForceUpdate: false, branchSuspended: false,
+                appLatestVersion: CFG.APK_VERSION || '1.0.0', appForceUpdate: false, branchSuspended: false,
                 paidDbEnabled: false, paidBillingMode: '10sec', paidUnitPrice: 2500, dailyProgramFeePerPhone: 1100
             },
-            departments: [
-                { id: 'D01', name: '수도권 1차 TM본부', manager: '김도현 팀장', active: true, note: '자체 DB 1차 아웃바운드' },
-                { id: 'D02', name: '영남 1차 TM본부', manager: '박서연 팀장', active: true, note: '부산경남·대구경북 전담' },
-                { id: 'D03', name: '2차 클로징 전담팀', manager: '최진우 지사장', active: true, note: '200 접수전환 고객 2차 확정' }
-            ],
-            staff: [
-                { id: 'S01', userId: 'tm_kim01', name: '김민지', dept: '수도권 1차 TM본부', role: '1차상담원', secondOwner: '최진우', secondCallOn: false, callerNo: '010-4112-8801', deviceModel: 'SM-S921N', appVersion: CFG.APK_VERSION, status: '통화중', blocked: false, todayCalls: 84, todayConnect: 41, today200: 6, todayTalkSec: 5240 },
-                { id: 'S02', userId: 'tm_lee02', name: '이준호', dept: '수도권 1차 TM본부', role: '1차상담원', secondOwner: '한소희', secondCallOn: false, callerNo: '010-4112-8802', deviceModel: 'SM-A546S', appVersion: CFG.APK_VERSION, status: '후처리', blocked: false, todayCalls: 76, todayConnect: 35, today200: 5, todayTalkSec: 4610 },
-                { id: 'S03', userId: 'tm_park03', name: '박지은', dept: '영남 1차 TM본부', role: '1차상담원', secondOwner: '최진우', secondCallOn: false, callerNo: '010-4112-8803', deviceModel: 'LM-G900N', appVersion: CFG.APK_VERSION, status: '대기', blocked: false, todayCalls: 62, todayConnect: 28, today200: 4, todayTalkSec: 3380 },
-                { id: 'S04', userId: 'tm_jung04', name: '정현우', dept: '영남 1차 TM본부', role: '팀장', secondOwner: '한소희', secondCallOn: true, callerNo: '010-4112-8804', deviceModel: 'SM-S911N', appVersion: CFG.APK_VERSION, status: '일시정지', blocked: false, todayCalls: 39, todayConnect: 18, today200: 3, todayTalkSec: 2150 },
-                { id: 'S05', userId: 'close_choi', name: '최진우', dept: '2차 클로징 전담팀', role: '2차상담원', secondOwner: '-', secondCallOn: true, callerNo: '010-4112-9001', deviceModel: 'SM-S928N', appVersion: CFG.APK_VERSION, status: '통화중', blocked: false, todayCalls: 24, todayConnect: 21, today200: 9, todayTalkSec: 6120 },
-                { id: 'S06', userId: 'close_han', name: '한소희', dept: '2차 클로징 전담팀', role: '2차상담원', secondOwner: '-', secondCallOn: true, callerNo: '010-4112-9002', deviceModel: 'SM-S918N', appVersion: CFG.APK_VERSION, status: '대기', blocked: false, todayCalls: 21, todayConnect: 18, today200: 7, todayTalkSec: 5410 }
-            ],
-            campaigns: [
-                { id: 'CMP-001', name: '12월 수도권 보장점검 1차', dept: '수도권 1차 TM본부', regDate: t0, fileName: 'seoul_1229_240.xlsx', totalRows: 240, dialedRows: 118, absentRows: 34, forwardRows: 12, status: '활성', reuseAbsent: true, reuseForward: true, isPaid: false },
-                { id: 'CMP-002', name: '영남 실손전환 안내 캠페인', dept: '영남 1차 TM본부', regDate: t1, fileName: 'busan_1228_180.xlsx', totalRows: 180, dialedRows: 126, absentRows: 28, forwardRows: 9, status: '활성', reuseAbsent: true, reuseForward: false, isPaid: false },
-                { id: 'CMP-003', name: '전국 유료 퍼미션 집중콜', dept: '수도권 1차 TM본부', regDate: t2, fileName: 'paid_perm_1227_100.csv', totalRows: 100, dialedRows: 62, absentRows: 14, forwardRows: 5, status: '활성', reuseAbsent: false, reuseForward: false, isPaid: true }
-            ],
-            dialQueue: [
-                { id: 'Q-1001', campaignId: 'CMP-001', campaignName: '12월 수도권 보장점검 1차', name: '강태훈', phone: '010-3321-4812', birth: '1981-04-12', gender: '남', age: 45, address: '서울 강남구 역삼동', isPaid: false },
-                { id: 'Q-1002', campaignId: 'CMP-001', campaignName: '12월 수도권 보장점검 1차', name: '윤서현', phone: '010-7745-2190', birth: '1987-09-23', gender: '여', age: 39, address: '경기 성남시 분당구', isPaid: false },
-                { id: 'Q-1003', campaignId: 'CMP-003', campaignName: '전국 유료 퍼미션 집중콜', name: '조민석', phone: '010-5590-8834', birth: '1976-11-05', gender: '남', age: 50, address: '인천 연수구 송도동', isPaid: true },
-                { id: 'Q-1004', campaignId: 'CMP-002', campaignName: '영남 실손전환 안내 캠페인', name: '임지혜', phone: '010-6214-9032', birth: '1983-02-18', gender: '여', age: 43, address: '부산 해운대구 우동', isPaid: false }
-            ],
-            calls: [
-                { callId: 'C-20261229-001', calledAt: `${t0} 09:42:11`, branch: '서울 강남 1지사', campaignName: '12월 수도권 보장점검 1차', agent: '김민지', stage: '1차', dialType: '자동', customerName: '오세훈', phone: '010-2311-9041', resultCode: '200', resultLabel: '접수전환', durationSec: 184, isPaid: false, hasRecording: true, recFileId: 'demo_rec_1', recFileName: '01023119041_20261229_094211_8801.m4a', secondOwner: '최진우', secondStatus: 'DB승인', reserveAt: `${t0} 15:00`, memo: '실손 전환 및 가족 종합보장 점검 희망' },
-                { callId: 'C-20261229-002', calledAt: `${t0} 10:15:08`, branch: '서울 강남 1지사', campaignName: '12월 수도권 보장점검 1차', agent: '이준호', stage: '1차', dialType: '자동', customerName: '배수진', phone: '010-4820-1135', resultCode: '200', resultLabel: '접수전환', durationSec: 142, isPaid: false, hasRecording: true, recFileId: 'demo_rec_2', recFileName: '01048201135_20261229_101508_8802.m4a', secondOwner: '', secondStatus: '대기', reserveAt: `${t0} 16:30`, memo: '오후 4시 반 이후 재연락 요청' },
-                { callId: 'C-20261229-003', calledAt: `${t0} 10:28:44`, branch: '서울 강남 1지사', campaignName: '전국 유료 퍼미션 집중콜', agent: '김민지', stage: '1차', dialType: '자동', customerName: '장동민', phone: '010-6634-7721', resultCode: '200', resultLabel: '접수전환', durationSec: 215, isPaid: true, hasRecording: true, recFileId: 'demo_rec_3', recFileName: '01066347721_20261229_102844_8801.m4a', secondOwner: '한소희', secondStatus: '약속확정', reserveAt: `${t0} 18:00`, memo: '법인 대표 보장점검 자료 요청' },
-                { callId: 'C-20261229-004', calledAt: `${t0} 11:03:19`, branch: '서울 강남 1지사', campaignName: '영남 실손전환 안내 캠페인', agent: '박지은', stage: '1차', dialType: '자동', customerName: '서영호', phone: '010-9120-5508', resultCode: '202', resultLabel: '부재', durationSec: 18, isPaid: false, hasRecording: false, recFileId: '', recFileName: '', secondOwner: '', secondStatus: '', reserveAt: '', memo: '' },
-                { callId: 'C-20261229-005', calledAt: `${t0} 13:11:05`, branch: '서울 강남 1지사', campaignName: '12월 수도권 보장점검 1차', agent: '최진우', stage: '2차', dialType: '수동', customerName: '오세훈', phone: '010-2311-9041', resultCode: '200', resultLabel: '접수전환', durationSec: 392, isPaid: false, hasRecording: true, recFileId: 'demo_rec_5', recFileName: '01023119041_20261229_131105_9001.m4a', secondOwner: '최진우', secondStatus: 'DB승인', reserveAt: `${t0} 15:00`, memo: '방문 미팅 최종 확정' },
-                { callId: 'C-20261229-006', calledAt: `${t0} 14:05:31`, branch: '서울 강남 1지사', campaignName: '전국 유료 퍼미션 집중콜', agent: '이준호', stage: '1차', dialType: '자동', customerName: '권기태', phone: '010-8871-4099', resultCode: '210', resultLabel: '블랙고객', durationSec: 27, isPaid: true, hasRecording: true, recFileId: 'demo_rec_6', recFileName: '01088714099_20261229_140531_8802.m4a', secondOwner: '', secondStatus: 'DB반려', reserveAt: '', memo: '수신거부 요청(자동 블랙 등록)' }
-            ],
-            blacklist: [
-                { id: 'BLK-01', phone: '010-8871-4099', reason: '210 블랙고객 자동 차단', source: '자동(210)', regBy: '이준호', regAt: `${t0} 14:05:31` },
-                { id: 'BLK-02', phone: '010-9912-3040', reason: '민원 이력 번호', source: '수동등록', regBy: '지사장', regAt: `${t1} 17:20:10` }
-            ],
-            pointsLedger: [
-                { id: 'PT-001', date: `${ym}-01 09:00`, type: '충전', category: '무통장입금', amount: 1000000, balance: 1000000, note: '지사 운영 포인트 충전 (1P=1원)' },
-                { id: 'PT-002', date: `${ym}-15 23:59`, type: '차감', category: '프로그램사용', amount: -99000, balance: 901000, note: '전화기 6대 × 15일 일할 정산' },
-                { id: 'PT-003', date: `${t1} 23:59`, type: '차감', category: '유료DB사용', amount: -87500, balance: 813500, note: '유료 DB 10초 이상 통화 35건 과금' }
-            ],
-            loginLogs: [
-                { at: `${t0} 08:52:14`, userId: 'close_choi', name: '최진우', channel: '웹 콘솔', device: 'Windows Chrome', appVer: '-', ip: '211.104.**.18', result: '성공' },
-                { at: `${t0} 08:55:03`, userId: 'tm_kim01', name: '김민지', channel: '안드로이드 앱', device: 'SM-S921N (Android 14)', appVer: CFG.APK_VERSION, ip: '175.223.**.91', result: '성공' }
-            ],
+            departments: [],
+            staff: [],
+            campaigns: [],
+            dialQueue: [],
+            calls: [],
+            blacklist: [],
+            pointsLedger: [],
+            loginLogs: [],
             calendarMonth: ym
         };
     }
@@ -269,14 +233,15 @@
     }
 
     function loadState() {
+        try { localStorage.removeItem(KEY_STATE_LEGACY); } catch (_) {}
         try {
             const raw = localStorage.getItem(KEY_STATE);
             if (raw) {
                 const parsed = JSON.parse(raw);
-                if (parsed && parsed.settings && Array.isArray(parsed.staff)) return parsed;
+                if (parsed && parsed.settings && Array.isArray(parsed.staff)) return Object.assign(createEmptyState(), parsed);
             }
         } catch (_) {}
-        return createInitialState();
+        return createEmptyState();
     }
 
     function saveState() {
@@ -310,7 +275,7 @@
 
         const connEl = document.getElementById('tcConnBadge');
         if (connEl) {
-            connEl.textContent = liveSyncOk ? `실서버 GAS 연동 (${lastSyncAt})` : (getActiveGasUrl() ? 'GAS 연결 시도중' : '로컬 시뮬레이션');
+            connEl.textContent = liveSyncOk ? `실서버 GAS 연동 (${lastSyncAt})` : (getActiveGasUrl() ? 'GAS 동기화 대기' : 'GAS 주소 미설정');
             connEl.className = liveSyncOk ? 'tc-tag tc-tag-dark' : 'tc-tag tc-tag-surface';
         }
         const u = getToCallUser();
@@ -340,9 +305,20 @@
         return resp.json();
     }
 
+    function normalizeBool(v) {
+        if (v === true) return true;
+        const s = String(v == null ? '' : v).trim().toLowerCase();
+        return s === 'true' || s === 'on' || s === 'y' || s === 'yes' || s === '1' || s === '차단' || s === '유료';
+    }
+
+    function cleanVersionText(v, fallback) {
+        const cleaned = String(v == null ? '' : v).replace(/\.apk$/i, '').replace(/^v/i, '').trim();
+        return cleaned || String(fallback || CFG.APK_VERSION || '1.0.0');
+    }
+
     async function hydrateFromLiveGas() {
         const url = getActiveGasUrl();
-        if (!url) return;
+        if (!url) return false;
         try {
             const res = await callToCallGas('web/bootstrap', {});
             if (res && res.ok) {
@@ -355,35 +331,155 @@
                     if (st.autoSkipSec != null) state.settings.autoSkipSec = Number(st.autoSkipSec) || 30;
                     if (st.reassignDays != null) state.settings.reassignDays = Number(st.reassignDays) || 3;
                     if (st.minRecSec != null) state.settings.minRecSec = Number(st.minRecSec) || 5;
-                    if (st.appLatestVersion) state.settings.appLatestVersion = String(st.appLatestVersion);
-                    if (st.appForceUpdate != null) state.settings.appForceUpdate = String(st.appForceUpdate) === 'true';
-                    if (st.branchSuspended != null) state.settings.branchSuspended = String(st.branchSuspended) === 'true';
-                    if (st.paidDbEnabled != null) state.settings.paidDbEnabled = String(st.paidDbEnabled) === 'true';
+                    if (st.appLatestVersion) state.settings.appLatestVersion = cleanVersionText(st.appLatestVersion, CFG.APK_VERSION);
+                    if (st.appForceUpdate != null) state.settings.appForceUpdate = normalizeBool(st.appForceUpdate);
+                    if (st.branchSuspended != null) state.settings.branchSuspended = normalizeBool(st.branchSuspended);
+                    if (st.paidDbEnabled != null) state.settings.paidDbEnabled = normalizeBool(st.paidDbEnabled);
                     if (st.paidBillingMode) state.settings.paidBillingMode = String(st.paidBillingMode);
                     if (st.paidUnitPrice != null) state.settings.paidUnitPrice = Number(st.paidUnitPrice) || 2500;
                     if (st.dailyProgramFeePerPhone != null) state.settings.dailyProgramFeePerPhone = Number(st.dailyProgramFeePerPhone) || 1100;
                 }
-                // 원격 시트에 실제 행이 적재돼 있으면 원격 데이터로 반영 (빈 초기 시트면 즉시 조작 가능한 초기 시드 유지)
-                if (Array.isArray(res.departments) && res.departments.length) {
+
+                // 실서버 데이텀투콜_통합DB(12탭) 전체 정직 동기화 (0건이면 빈 상태 유지)
+                if (Array.isArray(res.departments)) {
                     state.departments = res.departments.map(d => ({
-                        id: String(d['부서ID'] || ''), name: String(d['부서명'] || ''),
-                        manager: String(d['책임자'] || ''), active: String(d['상태'] || '운영중') !== '중지', note: String(d['비고'] || '')
-                    }));
+                        id: String(d['부서ID'] || ''),
+                        name: String(d['부서명'] || ''),
+                        manager: String(d['책임자'] || ''),
+                        active: String(d['상태'] || '운영중') !== '중지',
+                        note: String(d['비고'] || '')
+                    })).filter(d => d.name);
                 }
-                if (Array.isArray(res.blacklist) && res.blacklist.length) {
+
+                const recMap = {};
+                if (Array.isArray(res.receptions)) {
+                    res.receptions.forEach(rc => {
+                        const cid = String(rc['콜ID'] || '').trim();
+                        if (cid) recMap[cid] = rc;
+                    });
+                }
+
+                if (Array.isArray(res.calls)) {
+                    state.calls = res.calls.map(c => {
+                        const cid = String(c['콜ID'] || '').trim();
+                        const rc = recMap[cid] || {};
+                        const recFileId = String(c['녹취파일ID'] || '').trim();
+                        const recFileName = String(c['녹취파일명'] || '').trim();
+                        return {
+                            callId: cid,
+                            receptionId: String(rc['접수ID'] || ''),
+                            calledAt: String(c['통화일시'] || ''),
+                            branch: String(c['지사명'] || state.branchName),
+                            campaignName: String(c['캠페인명'] || ''),
+                            agent: String(c['담당자'] || ''),
+                            stage: String(c['구분'] || '1차'),
+                            dialType: String(c['발신방식'] || '자동'),
+                            customerName: String(c['고객명'] || ''),
+                            phone: String(c['전화번호'] || ''),
+                            resultCode: String(c['결과코드'] || ''),
+                            resultLabel: String(c['결과명'] || ''),
+                            durationSec: Number(c['통화초'] || 0) || 0,
+                            isPaid: normalizeBool(c['유료여부']),
+                            hasRecording: Boolean(recFileId || recFileName),
+                            recFileId,
+                            recFileName,
+                            secondOwner: String(rc['담당2차'] || ''),
+                            secondStatus: String(rc['2차상태'] || (String(c['결과코드'] || '') === '200' ? '대기' : '')),
+                            reserveAt: String(rc['예약일시'] || ''),
+                            memo: String(rc['상담메모'] || '')
+                        };
+                    }).filter(c => c.callId).reverse();
+                }
+
+                if (Array.isArray(res.campaigns)) {
+                    state.campaigns = res.campaigns.map(cp => ({
+                        id: String(cp['캠페인ID'] || ''),
+                        name: String(cp['캠페인명'] || ''),
+                        dept: String(cp['부서명'] || ''),
+                        regDate: String(cp['등록일'] || ''),
+                        fileName: String(cp['파일명'] || ''),
+                        totalRows: Number(cp['총건수'] || 0) || 0,
+                        dialedRows: Number(cp['발신완료'] || 0) || 0,
+                        absentRows: Number(cp['부재수'] || 0) || 0,
+                        forwardRows: Number(cp['돌림수'] || 0) || 0,
+                        status: String(cp['상태'] || '활성'),
+                        reuseAbsent: normalizeBool(cp['부재재사용']),
+                        reuseForward: normalizeBool(cp['돌림재사용']),
+                        isPaid: normalizeBool(cp['유료여부'])
+                    })).filter(cp => cp.id || cp.name);
+                }
+
+                if (Array.isArray(res.staff)) {
+                    const today = todayStr(0);
+                    state.staff = res.staff.map(s => {
+                        const name = String(s['성명'] || '').trim();
+                        const todayAgentCalls = state.calls.filter(c => c.agent === name && String(c.calledAt || '').startsWith(today));
+                        return {
+                            id: String(s['직원ID'] || ''),
+                            userId: String(s['아이디'] || ''),
+                            name,
+                            dept: String(s['부서명'] || ''),
+                            role: String(s['권한등급'] || '1차상담원'),
+                            secondOwner: String(s['담당2차'] || '-'),
+                            secondCallOn: normalizeBool(s['2차콜ON']),
+                            callerNo: String(s['발신번호'] || '-'),
+                            deviceModel: String(s['단말모델'] || '미등록'),
+                            appVersion: cleanVersionText(s['앱버전'], CFG.APK_VERSION),
+                            status: String(s['실시간상태'] || '오프라인'),
+                            blocked: normalizeBool(s['차단여부']),
+                            todayCalls: todayAgentCalls.length,
+                            todayConnect: todayAgentCalls.filter(c => c.durationSec >= 5).length,
+                            today200: todayAgentCalls.filter(c => c.resultCode === '200').length,
+                            todayTalkSec: todayAgentCalls.reduce((a, c) => a + (Number(c.durationSec) || 0), 0)
+                        };
+                    }).filter(s => s.userId || s.name);
+                }
+
+                if (Array.isArray(res.blacklist)) {
                     state.blacklist = res.blacklist.map(b => ({
-                        id: String(b['블랙ID'] || ''), phone: String(b['전화번호'] || ''),
-                        reason: String(b['차단사유'] || ''), source: String(b['등록경로'] || ''),
-                        regBy: String(b['등록자'] || ''), regAt: String(b['등록일시'] || '')
-                    }));
+                        id: String(b['블랙ID'] || ''),
+                        phone: String(b['전화번호'] || ''),
+                        reason: String(b['차단사유'] || ''),
+                        source: String(b['등록경로'] || ''),
+                        regBy: String(b['등록자'] || ''),
+                        regAt: String(b['등록일시'] || '')
+                    })).filter(b => b.phone);
                 }
+
+                if (Array.isArray(res.pointsLedger)) {
+                    state.pointsLedger = res.pointsLedger.map(pt => ({
+                        id: String(pt['원장ID'] || ''),
+                        date: String(pt['일시'] || ''),
+                        type: String(pt['유형'] || ''),
+                        category: String(pt['항목'] || ''),
+                        amount: Number(pt['변동포인트'] || 0) || 0,
+                        balance: Number(pt['거래후잔액'] || 0) || 0,
+                        note: String(pt['비고'] || '')
+                    })).filter(pt => pt.id || pt.date);
+                }
+
+                if (Array.isArray(res.loginLogs)) {
+                    state.loginLogs = res.loginLogs.map(lg => ({
+                        at: String(lg['접속일시'] || ''),
+                        userId: String(lg['아이디'] || ''),
+                        name: String(lg['성명'] || ''),
+                        channel: String(lg['채널'] || ''),
+                        device: String(lg['단말정보'] || ''),
+                        appVer: cleanVersionText(lg['앱버전'], '-'),
+                        ip: String(lg['IP'] || ''),
+                        result: String(lg['결과'] || '')
+                    })).filter(lg => lg.at || lg.userId).reverse();
+                }
+
                 saveState();
                 renderCurrent();
+                return true;
             }
         } catch (_) {
             liveSyncOk = false;
             updateBadges();
         }
+        return false;
     }
 
     // ── 자체 로그인 게이트 (ALLOW_DATUM_SSO: false 시 필수) ──
@@ -430,22 +526,6 @@
     }
 
     // ── 비공개 녹취 Blob URL 스트리밍 ──
-    function createDemoWavBlob(durationSec) {
-        const sr = 8000, sec = Math.min(4, Math.max(1, durationSec || 2)), n = sr * sec;
-        const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
-        const ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
-        ws(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); ws(8, 'WAVE'); ws(12, 'fmt ');
-        v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-        v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true);
-        v.setUint16(34, 16, true); ws(36, 'data'); v.setUint32(40, n * 2, true);
-        for (let i = 0; i < n; i++) {
-            const t = i / sr;
-            const env = Math.sin(Math.min(1, t * 4) * Math.PI * 0.5) * Math.min(1, (sec - t) * 4);
-            v.setInt16(44 + i * 2, Math.round((Math.sin(2 * Math.PI * 440 * t) * 0.25 + Math.sin(2 * Math.PI * 660 * t) * 0.12) * env * 14000), true);
-        }
-        return new Blob([buf], { type: 'audio/wav' });
-    }
-
     async function openRecordingPlayer(callId) {
         const rec = state.calls.find(c => c.callId === callId);
         if (!rec) return;
@@ -454,23 +534,29 @@
         const player = document.getElementById('tcAudioPlayer');
         if (!modal || !player) return;
         if (currentBlobUrl) { try { URL.revokeObjectURL(currentBlobUrl); } catch (_) {} currentBlobUrl = ''; }
+        player.pause();
+        player.removeAttribute('src');
+        player.load();
         meta.textContent = `${rec.calledAt} · ${rec.agent}(${rec.stage}/${rec.dialType}) · ${rec.customerName} (${rec.phone}) · ${rec.recFileName || '녹취'}`;
         modal.classList.remove('hidden');
 
-        if (getActiveGasUrl() && rec.recFileId && !rec.recFileId.startsWith('demo_')) {
-            try {
-                const res = await callToCallGas('recording/stream', { fileId: rec.recFileId, callId: rec.callId });
-                if (res && res.success && res.base64) {
-                    const bin = atob(res.base64), arr = new Uint8Array(bin.length);
-                    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-                    currentBlobUrl = URL.createObjectURL(new Blob([arr], { type: res.mimeType || 'audio/mp4' }));
-                    player.src = currentBlobUrl;
-                    return;
-                }
-            } catch (_) {}
+        if (!getActiveGasUrl() || !rec.recFileId) {
+            meta.textContent += ' — 서버에 등록된 녹취 파일 ID가 없습니다.';
+            return;
         }
-        currentBlobUrl = URL.createObjectURL(createDemoWavBlob(3));
-        player.src = currentBlobUrl;
+        try {
+            const res = await callToCallGas('recording/stream', { fileId: rec.recFileId, callId: rec.callId });
+            if (res && res.success && res.base64) {
+                const bin = atob(String(res.base64).replace(/\s+/g, '')), arr = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+                currentBlobUrl = URL.createObjectURL(new Blob([arr], { type: res.mimeType || 'audio/mp4' }));
+                player.src = currentBlobUrl;
+                return;
+            }
+            meta.textContent += ` — 녹취 불러오기 실패(${(res && res.error) ? res.error : '응답 없음'})`;
+        } catch (err) {
+            meta.textContent += ` — 서버 스트리밍 오류(${err && err.message ? err.message : '통신 실패'})`;
+        }
     }
 
     function closeAudioModal() {
@@ -509,10 +595,12 @@
     }
 
     function renderMonitoring() {
-        const totalCalls = state.staff.reduce((a, s) => a + s.todayCalls, 0);
-        const totalConnect = state.staff.reduce((a, s) => a + s.todayConnect, 0);
-        const total200 = state.staff.reduce((a, s) => a + s.today200, 0);
-        const totalTalkSec = state.staff.reduce((a, s) => a + s.todayTalkSec, 0);
+        const today = todayStr(0);
+        const todayCallsList = state.calls.filter(c => String(c.calledAt || '').startsWith(today));
+        const totalCalls = todayCallsList.length;
+        const totalConnect = todayCallsList.filter(c => Number(c.durationSec || 0) >= 5).length;
+        const total200 = todayCallsList.filter(c => c.resultCode === '200').length;
+        const totalTalkSec = todayCallsList.reduce((a, c) => a + (Number(c.durationSec) || 0), 0);
         const connectRate = totalCalls ? ((totalConnect / totalCalls) * 100).toFixed(1) : '0.0';
         const convRate = totalConnect ? ((total200 / totalConnect) * 100).toFixed(1) : '0.0';
         const avgTalkSec = totalConnect ? Math.round(totalTalkSec / totalConnect) : 0;
@@ -521,11 +609,12 @@
         const pending2nd = state.calls.filter(c => c.resultCode === '200' && c.secondStatus === '대기').length;
         const approved2nd = state.calls.filter(c => c.secondStatus === 'DB승인').length;
         const remainQueue = state.dialQueue.length + state.campaigns.reduce((a, c) => a + Math.max(0, c.totalRows - c.dialedRows), 0);
-        const paidCalls = state.calls.filter(c => c.isPaid).length + 62;
-        const freeCalls = state.calls.filter(c => !c.isPaid).length + 244;
-        const paidPct = Math.round((paidCalls / Math.max(1, paidCalls + freeCalls)) * 100);
-        const freePct = 100 - paidPct;
-        const maxAgentCalls = Math.max(1, ...state.staff.map(s => s.todayCalls));
+        const paidCalls = state.calls.filter(c => c.isPaid).length;
+        const freeCalls = state.calls.filter(c => !c.isPaid).length;
+        const totalRatioCalls = paidCalls + freeCalls;
+        const paidPct = totalRatioCalls ? Math.round((paidCalls / totalRatioCalls) * 100) : 0;
+        const freePct = totalRatioCalls ? (100 - paidPct) : 0;
+        const maxAgentCalls = Math.max(1, ...state.staff.map(s => s.todayCalls || 0));
 
         const kpis = [
             { label: '당일 총 발신', val: `${fmtNum(totalCalls)}건`, sub: '1차·2차 합산', dark: true },
@@ -541,32 +630,44 @@
             { label: '보유 운영 포인트', val: `${fmtNum(getCurrentPoints())}P`, sub: '1P = 1원 정산' }
         ];
 
+        const agentCardsHtml = state.staff.length
+            ? `<div class="tc-agent-grid">${state.staff.map(s => `
+                    <div class="tc-agent-card ${s.status === '통화중' ? 'state-calling' : ''}">
+                        <div class="tc-agent-top"><div><strong style="font-size:13.5px;">${esc(s.name)}</strong><span style="font-size:11px; color:#888888; margin-left:4px;">${esc(s.role)}</span></div><span class="tc-status-pill ${s.blocked ? 'is-danger' : (s.status === '통화중' ? 'is-solid' : '')}">${esc(s.blocked ? '차단' : s.status)}</span></div>
+                        <div style="font-size:11.5px; color:#666666;">${esc(s.dept || '미배정')}</div>
+                        <div class="tnum" style="display:flex; justify-content:space-between; font-size:11.5px; padding-top:6px; border-top:1px solid #E5E5E5;"><span>발신 ${s.todayCalls || 0}</span><span>연결 ${s.todayConnect || 0}</span><strong>접수 ${s.today200 || 0}</strong></div>
+                        <div class="tnum" style="font-size:11px; color:#888888;">${esc(s.callerNo)} · ${esc(s.deviceModel)} (v${esc(cleanVersionText(s.appVersion, CFG.APK_VERSION))})</div>
+                    </div>`).join('')}</div>`
+            : `<div class="tc-panel-surface" style="text-align:center; padding:28px; font-size:12.5px; color:#888888;">등록된 내역이 없습니다. [07. 직원 관리]에서 상담원을 등록해 주세요.</div>`;
+
+        const ratioBarHtml = totalRatioCalls
+            ? `<div class="tc-ratio-bar"><div class="tc-ratio-seg-dark" style="width:${freePct}%;">자체 ${freePct}% (${fmtNum(freeCalls)})</div><div class="tc-ratio-seg-light" style="width:${paidPct}%;">유료 ${paidPct}% (${fmtNum(paidCalls)})</div></div>`
+            : `<div class="tc-panel-surface" style="text-align:center; padding:14px; font-size:12px; color:#888888;">등록된 내역이 없습니다. (자체 0건 · 유료 0건)</div>`;
+
+        const agentBarsHtml = state.staff.length
+            ? `<div>${state.staff.map(s => `<div class="tc-bar-row"><span style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(s.name)}</span><div class="tc-bar-track"><div class="tc-bar-fill" style="width:${Math.round(((s.todayCalls || 0) / maxAgentCalls) * 100)}%;"></div></div><span class="tnum" style="text-align:right; font-weight:600;">${s.todayCalls || 0}콜 (${s.today200 || 0})</span></div>`).join('')}</div>`
+            : `<div style="padding:24px; text-align:center; font-size:12.5px; color:#888888;">등록된 내역이 없습니다.</div>`;
+
         return `
             ${pageHeaderHtml('monitoring', `
                 <span class="tc-tag tc-tag-surface tnum" id="tcMonClock">30초 자동 갱신 · ${nowDateTimeStr().slice(11)}</span>
                 <button type="button" onclick="ToCallApp.syncLiveNow()" class="tc-btn tc-btn-secondary tc-btn-xs">GAS 동기화</button>
-                <button type="button" onclick="ToCallApp.selectMenu('own_db')" class="tc-btn tc-btn-xs">웹 다이얼러 테스트</button>
+                <button type="button" onclick="ToCallApp.selectMenu('own_db')" class="tc-btn tc-btn-xs">웹 다이얼러</button>
             `)}
             <div class="tc-kpi-grid">${kpis.map(k => `<div class="tc-kpi-card ${k.dark ? 'is-dark' : ''}"><span class="tc-kpi-label">${esc(k.label)}</span><strong class="tc-kpi-val">${esc(k.val)}</strong><span class="tc-kpi-sub">${esc(k.sub)}</span></div>`).join('')}</div>
             <div class="tc-card">
                 <div class="tc-card-head"><h2 class="tc-card-title">상담원 실시간 상태 카드</h2><span class="tnum" style="font-size:12px; color:#666666;">지점 상태: ${state.settings.branchSuspended ? '중지됨' : '정상 가동중'} · 배치 ${state.settings.allocBatchSize}건</span></div>
-                <div class="tc-agent-grid">${state.staff.map(s => `
-                    <div class="tc-agent-card ${s.status === '통화중' ? 'state-calling' : ''}">
-                        <div class="tc-agent-top"><div><strong style="font-size:13.5px;">${esc(s.name)}</strong><span style="font-size:11px; color:#888888; margin-left:4px;">${esc(s.role)}</span></div><span class="tc-status-pill ${s.blocked ? 'is-danger' : (s.status === '통화중' ? 'is-solid' : '')}">${esc(s.blocked ? '차단' : s.status)}</span></div>
-                        <div style="font-size:11.5px; color:#666666;">${esc(s.dept)}</div>
-                        <div class="tnum" style="display:flex; justify-content:space-between; font-size:11.5px; padding-top:6px; border-top:1px solid #E5E5E5;"><span>발신 ${s.todayCalls}</span><span>연결 ${s.todayConnect}</span><strong>접수 ${s.today200}</strong></div>
-                        <div class="tnum" style="font-size:11px; color:#888888;">${esc(s.callerNo)} · ${esc(s.deviceModel)} (v${esc(s.appVersion)})</div>
-                    </div>`).join('')}</div>
+                ${agentCardsHtml}
             </div>
             <div class="tc-grid-2">
                 <div class="tc-card">
                     <div class="tc-card-head"><h2 class="tc-card-title">자체 무료 DB vs 유료 DB 비중</h2><span class="tnum" style="font-size:12px; color:#666666;">유료 ${paidPct}% · 자체 ${freePct}%</span></div>
-                    <div class="tc-ratio-bar"><div class="tc-ratio-seg-dark" style="width:${freePct}%;">자체 ${freePct}% (${fmtNum(freeCalls)})</div><div class="tc-ratio-seg-light" style="width:${paidPct}%;">유료 ${paidPct}% (${fmtNum(paidCalls)})</div></div>
+                    ${ratioBarHtml}
                     <p style="margin:12px 0 0; font-size:12px; color:#666666;">유료 DB 과금 스위치: <strong style="color:#111111;">${state.settings.paidDbEnabled ? 'ON (유료 DB 공급중)' : 'OFF (자체 무료 DB 전용)'}</strong></p>
                 </div>
                 <div class="tc-card">
                     <div class="tc-card-head"><h2 class="tc-card-title">상담원별 당일 콜 차트 (괄호: 200 접수)</h2><span style="font-size:11.5px; color:#888888;">실시간 누적</span></div>
-                    <div>${state.staff.map(s => `<div class="tc-bar-row"><span style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(s.name)}</span><div class="tc-bar-track"><div class="tc-bar-fill" style="width:${Math.round((s.todayCalls / maxAgentCalls) * 100)}%;"></div></div><span class="tnum" style="text-align:right; font-weight:600;">${s.todayCalls}콜 (${s.today200})</span></div>`).join('')}</div>
+                    ${agentBarsHtml}
                 </div>
             </div>`;
     }
@@ -596,7 +697,7 @@
             `)}
             <div class="tc-table-wrap"><table class="tc-table" style="min-width:960px;">
                 <thead><tr><th>구분</th><th class="num">총 콜</th><th class="num">200 접수</th><th class="num">201 거절</th><th class="num">202 부재</th><th class="num">203 돌림</th><th class="num">204 타인</th><th class="num">205 결번</th><th class="num">206 예약</th><th class="num">210 블랙</th><th class="num">2차 대기</th><th class="num">약속확정</th><th class="num">DB승인</th><th class="num">DB반려</th></tr></thead>
-                <tbody>${rows.map(r => `<tr><td style="font-weight:600;">${esc(r.key)}</td><td class="num tnum" style="font-weight:700;">${r.total}</td><td class="num tnum" style="font-weight:700;">${r.c200}</td><td class="num tnum">${r.c201}</td><td class="num tnum">${r.c202}</td><td class="num tnum">${r.c203}</td><td class="num tnum">${r.c204}</td><td class="num tnum">${r.c205}</td><td class="num tnum">${r.c206}</td><td class="num tnum" style="color:#9B1C1C;">${r.c210}</td><td class="num tnum">${r.s2Wait}</td><td class="num tnum">${r.s2Prom}</td><td class="num tnum" style="font-weight:700;">${r.s2Appr}</td><td class="num tnum" style="color:#9B1C1C;">${r.s2Rej}</td></tr>`).join('')}</tbody>
+                <tbody>${rows.length ? rows.map(r => `<tr><td style="font-weight:600;">${esc(r.key)}</td><td class="num tnum" style="font-weight:700;">${r.total}</td><td class="num tnum" style="font-weight:700;">${r.c200}</td><td class="num tnum">${r.c201}</td><td class="num tnum">${r.c202}</td><td class="num tnum">${r.c203}</td><td class="num tnum">${r.c204}</td><td class="num tnum">${r.c205}</td><td class="num tnum">${r.c206}</td><td class="num tnum" style="color:#9B1C1C;">${r.c210}</td><td class="num tnum">${r.s2Wait}</td><td class="num tnum">${r.s2Prom}</td><td class="num tnum" style="font-weight:700;">${r.s2Appr}</td><td class="num tnum" style="color:#9B1C1C;">${r.s2Rej}</td></tr>`).join('') : `<tr><td colspan="14" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody>
             </table></div>`;
     }
 
@@ -615,7 +716,7 @@
             <div class="tc-tabs">${tabs.map(t => `<button type="button" class="tc-tab ${currentRecTab === t.k ? 'is-active' : ''}" onclick="ToCallApp.setRecTab('${t.k}')">${t.label}</button>`).join('')}</div>
             <div class="tc-table-wrap"><table class="tc-table" style="min-width:860px;">
                 <thead><tr><th>통화일시</th><th>구분</th><th>담당자</th><th>고객명</th><th>전화번호</th><th>결과</th><th class="num">통화시간</th><th>녹취 파일명</th><th class="center">청취</th></tr></thead>
-                <tbody>${list.length ? list.map(c => `<tr><td class="tnum">${esc(c.calledAt)}</td><td><span class="tc-tag tc-tag-surface">${esc(c.stage)} · ${esc(c.dialType)}</span></td><td style="font-weight:600;">${esc(c.agent)}</td><td>${esc(c.customerName)}</td><td class="tnum">${esc(c.phone)}</td><td>${esc(c.resultCode)} ${esc(c.resultLabel)}</td><td class="num tnum">${fmtSec(c.durationSec)}</td><td class="tnum" style="font-size:11.5px; color:#666666;">${esc(c.recFileName)}</td><td class="center"><button type="button" onclick="ToCallApp.openRecordingPlayer('${esc(c.callId)}')" class="tc-btn tc-btn-outline tc-btn-xs">Blob 청취</button></td></tr>`).join('') : `<tr><td colspan="9" class="center" style="padding:36px; color:#888888;">조건에 해당하는 녹취 내역이 없습니다.</td></tr>`}</tbody>
+                <tbody>${list.length ? list.map(c => `<tr><td class="tnum">${esc(c.calledAt)}</td><td><span class="tc-tag tc-tag-surface">${esc(c.stage)} · ${esc(c.dialType)}</span></td><td style="font-weight:600;">${esc(c.agent)}</td><td>${esc(c.customerName)}</td><td class="tnum">${esc(c.phone)}</td><td>${esc(c.resultCode)} ${esc(c.resultLabel)}</td><td class="num tnum">${fmtSec(c.durationSec)}</td><td class="tnum" style="font-size:11.5px; color:#666666;">${esc(c.recFileName)}</td><td class="center"><button type="button" onclick="ToCallApp.openRecordingPlayer('${esc(c.callId)}')" class="tc-btn tc-btn-outline tc-btn-xs">Blob 청취</button></td></tr>`).join('') : `<tr><td colspan="9" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody>
             </table></div>`;
     }
 
@@ -641,7 +742,7 @@
                         <button type="button" onclick="ToCallApp.setReceptionDecision('${esc(c.callId)}', 'DB승인')" class="tc-btn tc-btn-xs" style="min-height:30px; padding:0 9px;">DB승인</button>
                         <button type="button" onclick="ToCallApp.setReceptionDecision('${esc(c.callId)}', 'DB반려')" class="tc-btn tc-btn-danger tc-btn-xs" style="min-height:30px; padding:0 9px;">DB반려</button>
                     </td>
-                </tr>`).join('') : `<tr><td colspan="9" class="center" style="padding:36px; color:#888888;">200 접수전환 내역이 없습니다.</td></tr>`}</tbody>
+                </tr>`).join('') : `<tr><td colspan="9" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody>
             </table></div>`;
     }
 
@@ -661,7 +762,7 @@
             </div>
             <div class="tc-table-wrap"><table class="tc-table">
                 <thead><tr><th>차단 번호</th><th>등록 사유</th><th>등록 경로</th><th>등록자</th><th>등록일시</th><th class="center">해제</th></tr></thead>
-                <tbody>${state.blacklist.map(b => `<tr><td class="tnum" style="font-weight:700;">${esc(b.phone)}</td><td>${esc(b.reason)}</td><td><span class="tc-tag tc-tag-surface">${esc(b.source)}</span></td><td>${esc(b.regBy)}</td><td class="tnum">${esc(b.regAt)}</td><td class="center"><button type="button" onclick="ToCallApp.removeBlacklist('${esc(b.id)}')" class="tc-btn tc-btn-danger tc-btn-xs">삭제</button></td></tr>`).join('')}</tbody>
+                <tbody>${state.blacklist.length ? state.blacklist.map(b => `<tr><td class="tnum" style="font-weight:700;">${esc(b.phone)}</td><td>${esc(b.reason)}</td><td><span class="tc-tag tc-tag-surface">${esc(b.source)}</span></td><td>${esc(b.regBy)}</td><td class="tnum">${esc(b.regAt)}</td><td class="center"><button type="button" onclick="ToCallApp.removeBlacklist('${esc(b.id)}')" class="tc-btn tc-btn-danger tc-btn-xs">삭제</button></td></tr>`).join('') : `<tr><td colspan="6" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody>
             </table></div>`;
     }
 
@@ -679,7 +780,7 @@
             </div>
             <div class="tc-table-wrap"><table class="tc-table">
                 <thead><tr><th>부서 코드</th><th>부서명</th><th>책임자</th><th class="num">소속 인원</th><th>비고</th><th class="center">상태</th><th class="center">관리</th></tr></thead>
-                <tbody>${state.departments.map(d => `<tr><td class="tnum">${esc(d.id)}</td><td style="font-weight:700;">${esc(d.name)}</td><td>${esc(d.manager)}</td><td class="num tnum">${state.staff.filter(s => s.dept === d.name).length}명</td><td>${esc(d.note)}</td><td class="center"><span class="tc-status-pill ${d.active ? 'is-solid' : ''}">${d.active ? '운영중' : '중지'}</span></td><td class="center"><button type="button" onclick="ToCallApp.toggleDept('${esc(d.id)}')" class="tc-btn tc-btn-secondary tc-btn-xs">${d.active ? '중지' : '활성화'}</button></td></tr>`).join('')}</tbody>
+                <tbody>${state.departments.length ? state.departments.map(d => `<tr><td class="tnum">${esc(d.id)}</td><td style="font-weight:700;">${esc(d.name)}</td><td>${esc(d.manager)}</td><td class="num tnum">${state.staff.filter(s => s.dept === d.name).length}명</td><td>${esc(d.note)}</td><td class="center"><span class="tc-status-pill ${d.active ? 'is-solid' : ''}">${d.active ? '운영중' : '중지'}</span></td><td class="center"><button type="button" onclick="ToCallApp.toggleDept('${esc(d.id)}')" class="tc-btn tc-btn-secondary tc-btn-xs">${d.active ? '중지' : '활성화'}</button></td></tr>`).join('') : `<tr><td colspan="7" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody>
             </table></div>`;
     }
 
@@ -688,14 +789,14 @@
             ${pageHeaderHtml('staff', `<button type="button" onclick="ToCallApp.openStaffModal()" class="tc-btn tc-btn-xs">+ 직원 계정 등록</button>`)}
             <div class="tc-table-wrap"><table class="tc-table" style="min-width:980px;">
                 <thead><tr><th>아이디 · 성명</th><th>소속 부서</th><th>권한 (5단계)</th><th>담당 2차</th><th class="center">2차콜</th><th>발신번호</th><th>단말모델 · 앱버전</th><th class="center">차단</th><th class="center">수정</th></tr></thead>
-                <tbody>${state.staff.map(s => `<tr>
+                <tbody>${state.staff.length ? state.staff.map(s => `<tr>
                     <td><strong>${esc(s.name)}</strong><br><span class="tnum" style="font-size:11px; color:#888888;">${esc(s.userId)}</span></td>
                     <td>${esc(s.dept)}</td><td><span class="tc-tag tc-tag-surface">${esc(s.role)}</span></td><td>${esc(s.secondOwner || '-')}</td>
                     <td class="center"><button type="button" onclick="ToCallApp.toggleStaffField('${esc(s.id)}', 'secondCallOn')" class="tc-status-pill ${s.secondCallOn ? 'is-solid' : ''}" style="cursor:pointer;">${s.secondCallOn ? 'ON' : 'OFF'}</button></td>
-                    <td class="tnum">${esc(s.callerNo)}</td><td class="tnum" style="font-size:12px;">${esc(s.deviceModel)} · v${esc(s.appVersion)}</td>
+                    <td class="tnum">${esc(s.callerNo)}</td><td class="tnum" style="font-size:12px;">${esc(s.deviceModel)} · v${esc(cleanVersionText(s.appVersion, CFG.APK_VERSION))}</td>
                     <td class="center"><button type="button" onclick="ToCallApp.toggleStaffField('${esc(s.id)}', 'blocked')" class="tc-btn ${s.blocked ? 'tc-btn-danger' : 'tc-btn-secondary'} tc-btn-xs">${s.blocked ? '차단중' : '정상'}</button></td>
                     <td class="center"><button type="button" onclick="ToCallApp.openStaffModal('${esc(s.id)}')" class="tc-btn tc-btn-outline tc-btn-xs">설정</button></td>
-                </tr>`).join('')}</tbody>
+                </tr>`).join('') : `<tr><td colspan="9" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody>
             </table></div>`;
     }
 
@@ -778,7 +879,7 @@
             ${pageHeaderHtml('own_files', `<button type="button" onclick="ToCallApp.openCampaignModal()" class="tc-btn tc-btn-xs">+ DB 파일 신규 등록</button>`)}
             <div class="tc-table-wrap"><table class="tc-table" style="min-width:920px;">
                 <thead><tr><th>등록일</th><th>캠페인명 · 파일명</th><th>배정 부서</th><th class="num">총 건수</th><th class="num">발신 완료</th><th class="num">부재/돌림</th><th class="center">재사용</th><th class="center">상태</th><th class="center">작업</th></tr></thead>
-                <tbody>${state.campaigns.map(c => `<tr>
+                <tbody>${state.campaigns.length ? state.campaigns.map(c => `<tr>
                     <td class="tnum">${esc(c.regDate)}</td><td><strong>${esc(c.name)}</strong><br><span class="tnum" style="font-size:11.5px; color:#888888;">${esc(c.fileName)}</span></td>
                     <td>${esc(c.dept)}</td><td class="num tnum">${fmtNum(c.totalRows)}</td><td class="num tnum">${fmtNum(c.dialedRows)}</td><td class="num tnum">${c.absentRows} / ${c.forwardRows}</td>
                     <td class="center" style="font-size:11.5px;">${c.reuseAbsent ? '부재ON' : '부재OFF'} · ${c.reuseForward ? '돌림ON' : '돌림OFF'}</td>
@@ -788,7 +889,7 @@
                         <button type="button" onclick="ToCallApp.redialCampaign('${esc(c.id)}')" class="tc-btn tc-btn-outline tc-btn-xs">재통화</button>
                         <button type="button" onclick="ToCallApp.deleteCampaign('${esc(c.id)}')" class="tc-btn tc-btn-danger tc-btn-xs">삭제</button>
                     </td>
-                </tr>`).join('')}</tbody>
+                </tr>`).join('') : `<tr><td colspan="9" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody>
             </table></div>`;
     }
 
@@ -829,7 +930,7 @@
         return `
             ${pageHeaderHtml('settings', `
                 <button type="button" onclick="ToCallApp.syncLiveNow()" class="tc-btn tc-btn-secondary tc-btn-xs">GAS 설정 다시 불러오기</button>
-                <button type="button" onclick="ToCallApp.resetDemoData()" class="tc-btn tc-btn-danger tc-btn-xs">로컬 데이터 초기화</button>
+                <button type="button" onclick="ToCallApp.clearCacheAndResync()" class="tc-btn tc-btn-danger tc-btn-xs">캐시 비우기 및 서버 재동기화</button>
             `)}
             <form onsubmit="ToCallApp.saveAllSettings(event)" class="tc-card" style="display:flex; flex-direction:column; gap:18px; max-width:920px;">
                 <div class="tc-card-head"><h2 class="tc-card-title">데이텀투콜 운영 · 앱 제어 파라미터 (실서버 12탭 시트 실시간 반영)</h2></div>
@@ -989,7 +1090,7 @@
 
     function renderProgramPoints() {
         const list = state.pointsLedger.filter(p => p.category === '프로그램사용');
-        return `${pageHeaderHtml('program_points', '')}<div class="tc-table-wrap"><table class="tc-table"><thead><tr><th>정산일시</th><th>구분</th><th class="num">차감 포인트</th><th class="num">잔액</th><th>산출 내역</th></tr></thead><tbody>${list.map(p => `<tr><td class="tnum">${esc(p.date)}</td><td>${esc(p.category)}</td><td class="num tnum" style="color:#9B1C1C; font-weight:600;">${fmtNum(p.amount)}P</td><td class="num tnum">${fmtNum(p.balance)}P</td><td>${esc(p.note)}</td></tr>`).join('')}</tbody></table></div>`;
+        return `${pageHeaderHtml('program_points', '')}<div class="tc-table-wrap"><table class="tc-table"><thead><tr><th>정산일시</th><th>구분</th><th class="num">차감 포인트</th><th class="num">잔액</th><th>산출 내역</th></tr></thead><tbody>${list.length ? list.map(p => `<tr><td class="tnum">${esc(p.date)}</td><td>${esc(p.category)}</td><td class="num tnum" style="color:#9B1C1C; font-weight:600;">${fmtNum(p.amount)}P</td><td class="num tnum">${fmtNum(p.balance)}P</td><td>${esc(p.note)}</td></tr>`).join('') : `<tr><td colspan="5" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody></table></div>`;
     }
 
     function renderPaidDbStats() {
@@ -1020,7 +1121,7 @@
             </div>
             <div class="tc-table-wrap"><table class="tc-table">
                 <thead><tr><th>일시</th><th>유형</th><th>항목</th><th class="num">변동 포인트</th><th class="num">거래 후 잔액</th><th>비고</th></tr></thead>
-                <tbody>${state.pointsLedger.slice().reverse().map(p => `<tr><td class="tnum">${esc(p.date)}</td><td><span class="tc-status-pill ${p.amount > 0 ? 'is-solid' : 'is-danger'}">${esc(p.type)}</span></td><td>${esc(p.category)}</td><td class="num tnum" style="font-weight:700; color:${p.amount >= 0 ? '#111111' : '#9B1C1C'};">${p.amount >= 0 ? '+' : ''}${fmtNum(p.amount)}P</td><td class="num tnum" style="font-weight:600;">${fmtNum(p.balance)}P</td><td>${esc(p.note)}</td></tr>`).join('')}</tbody>
+                <tbody>${state.pointsLedger.length ? state.pointsLedger.slice().reverse().map(p => `<tr><td class="tnum">${esc(p.date)}</td><td><span class="tc-status-pill ${p.amount > 0 ? 'is-solid' : 'is-danger'}">${esc(p.type)}</span></td><td>${esc(p.category)}</td><td class="num tnum" style="font-weight:700; color:${p.amount >= 0 ? '#111111' : '#9B1C1C'};">${p.amount >= 0 ? '+' : ''}${fmtNum(p.amount)}P</td><td class="num tnum" style="font-weight:600;">${fmtNum(p.balance)}P</td><td>${esc(p.note)}</td></tr>`).join('') : `<tr><td colspan="6" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody>
             </table></div>`;
     }
 
@@ -1029,7 +1130,7 @@
             ${pageHeaderHtml('login_logs', `<button type="button" onclick="ToCallApp.exportLoginLogsExcel()" class="tc-btn tc-btn-secondary tc-btn-xs">감사 로그 엑셀 저장</button>`)}
             <div class="tc-table-wrap"><table class="tc-table">
                 <thead><tr><th>접속일시</th><th>아이디</th><th>성명</th><th>접속 채널</th><th>단말 · 브라우저</th><th>앱 버전</th><th>IP 주소</th><th class="center">결과</th></tr></thead>
-                <tbody>${state.loginLogs.map(l => `<tr><td class="tnum">${esc(l.at)}</td><td class="tnum">${esc(l.userId)}</td><td style="font-weight:600;">${esc(l.name)}</td><td>${esc(l.channel)}</td><td>${esc(l.device)}</td><td class="tnum">${esc(l.appVer)}</td><td class="tnum">${esc(l.ip)}</td><td class="center"><span class="tc-status-pill ${l.result === '성공' ? 'is-solid' : ''}">${esc(l.result)}</span></td></tr>`).join('')}</tbody>
+                <tbody>${state.loginLogs.length ? state.loginLogs.map(l => `<tr><td class="tnum">${esc(l.at)}</td><td class="tnum">${esc(l.userId)}</td><td style="font-weight:600;">${esc(l.name)}</td><td>${esc(l.channel)}</td><td>${esc(l.device)}</td><td class="tnum">${esc(l.appVer)}</td><td class="tnum">${esc(l.ip)}</td><td class="center"><span class="tc-status-pill ${l.result === '성공' ? 'is-solid' : ''}">${esc(l.result)}</span></td></tr>`).join('') : `<tr><td colspan="8" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody>
             </table></div>`;
     }
 
@@ -1116,10 +1217,10 @@
         const recName = hasRec ? `${lead.phone.replace(/\D/g, '')}_${nowStr.replace(/[- :]/g, '').slice(0, 14)}_8801.m4a` : '';
         const newCall = {
             callId, calledAt: nowStr, branch: state.branchName, campaignName: lead.campaignName,
-            agent: state.staff[0] ? state.staff[0].name : '상담원', stage: '1차', dialType: dialer.mode === 'auto' ? '자동' : '수동',
+            agent: state.staff[0] ? state.staff[0].name : (getToCallUser().name || '관리자'), stage: '1차', dialType: dialer.mode === 'auto' ? '자동' : '수동',
             customerName: lead.name, phone: lead.phone, resultCode: meta.code, resultLabel: meta.label,
-            durationSec: dur, isPaid: !!lead.isPaid, hasRecording: hasRec, recFileId: hasRec ? 'demo_rec_' + callId : '',
-            recFileName: recName, secondOwner: '', secondStatus: meta.code === '200' ? '대기' : '', reserveAt: '', memo: ''
+            durationSec: dur, isPaid: !!lead.isPaid, hasRecording: false, recFileId: '',
+            recFileName: '', secondOwner: '', secondStatus: meta.code === '200' ? '대기' : '', reserveAt: '', memo: ''
         };
         state.calls.unshift(newCall);
         if (state.staff[0]) {
@@ -1142,7 +1243,11 @@
     function openCampaignModal() {
         pendingUploadRows = null;
         const sel = document.getElementById('cmpDept');
-        if (sel) sel.innerHTML = state.departments.map(d => `<option value="${esc(d.name)}">${esc(d.name)}</option>`).join('');
+        if (sel) {
+            sel.innerHTML = state.departments.length
+                ? state.departments.map(d => `<option value="${esc(d.name)}">${esc(d.name)}</option>`).join('')
+                : '<option value="미배정">미배정 (부서 미등록)</option>';
+        }
         const prev = document.getElementById('cmpParsePreview'); if (prev) prev.textContent = '';
         const f = document.getElementById('cmpFile');
         if (f) { f.value = ''; f.onchange = () => parseCampaignFile(f.files[0]); }
@@ -1170,13 +1275,15 @@
         ev.preventDefault();
         const name = document.getElementById('cmpName').value.trim(), dept = document.getElementById('cmpDept').value;
         const reuseAbsent = document.getElementById('cmpReuseAbsent').checked, reuseForward = document.getElementById('cmpReuseForward').checked;
-        const f = document.getElementById('cmpFile'), fileName = (f && f.files[0]) ? f.files[0].name : `${name.replace(/\s+/g, '_')}.xlsx`;
-        const rows = pendingUploadRows && pendingUploadRows.length ? pendingUploadRows : Array.from({ length: 10 }, (_, i) => ({
-            name: `신규고객${i + 1}`, phone: `010-${String(3100 + i * 17).slice(0, 4)}-${String(4200 + i * 31).slice(0, 4)}`, birth: '1984-05-10', gender: i % 2 === 0 ? '여' : '남', age: 42, address: '서울 수도권'
-        }));
+        const f = document.getElementById('cmpFile'), fileName = (f && f.files[0]) ? f.files[0].name : '';
+        if (!pendingUploadRows || !pendingUploadRows.length) {
+            alert('유효한 전화번호가 포함된 DB 파일(XLS/XLSX/CSV)을 먼저 선택해 주세요.');
+            return;
+        }
+        const rows = pendingUploadRows;
         const id = 'CMP-' + String(Date.now()).slice(-4);
-        state.campaigns.unshift({ id, name, dept, regDate: todayStr(0), fileName, totalRows: rows.length, dialedRows: 0, absentRows: 0, forwardRows: 0, status: '활성', reuseAbsent, reuseForward, isPaid: false });
-        rows.slice(0, 30).forEach((r, idx) => state.dialQueue.push(Object.assign({ id: `${id}-${idx + 1}`, campaignId: id, campaignName: name, isPaid: false }, r)));
+        state.campaigns.unshift({ id, name, dept, regDate: todayStr(0), fileName: fileName || `${name.replace(/\s+/g, '_')}.xlsx`, totalRows: rows.length, dialedRows: 0, absentRows: 0, forwardRows: 0, status: '활성', reuseAbsent, reuseForward, isPaid: false });
+        rows.slice(0, 100).forEach((r, idx) => state.dialQueue.push(Object.assign({ id: `${id}-${idx + 1}`, campaignId: id, campaignName: name, isPaid: false }, r)));
         saveState(); closeModal('tcCampaignModal'); renderCurrent();
     }
 
@@ -1187,7 +1294,7 @@
         state.settings.autoSkipSec = Number(document.getElementById('setAutoSkip').value) || 30;
         state.settings.reassignDays = Number(document.getElementById('setReassign').value) || 3;
         state.settings.minRecSec = Number(document.getElementById('setMinRec').value) || 5;
-        state.settings.appLatestVersion = document.getElementById('setAppVer').value.trim() || CFG.APK_VERSION;
+        state.settings.appLatestVersion = cleanVersionText(document.getElementById('setAppVer').value, CFG.APK_VERSION);
         state.settings.appForceUpdate = document.getElementById('setForceUpd').checked;
         state.settings.branchSuspended = document.getElementById('setSuspend').checked;
         const customUrl = document.getElementById('setGasUrl').value.trim();
@@ -1233,7 +1340,18 @@
         downloadLatestApk,
         openRecordingPlayer, closeAudioModal, openModal, closeModal, openCampaignModal, submitNewCampaign,
         toggleCampaignStatus: (id) => { const c = state.campaigns.find(x => x.id === id); if (c) { c.status = c.status === '활성' ? '비활성' : '활성'; saveState(); renderCurrent(); } },
-        redialCampaign: (id) => { const c = state.campaigns.find(x => x.id === id); if (!c) return; for (let i = 0; i < 3; i++) state.dialQueue.push({ id: 'RD-' + Date.now() + '-' + i, campaignId: c.id, campaignName: c.name + ' (재통화)', name: `재통화대상${i + 1}`, phone: `010-721${i}-${5510 + i * 13}`, birth: '1980-08-14', gender: '남', age: 46, address: '수도권', isPaid: c.isPaid }); c.status = '활성'; saveState(); renderCurrent(); },
+        redialCampaign: (id) => {
+            const c = state.campaigns.find(x => x.id === id);
+            if (!c) return;
+            const retryTargets = state.calls.filter(call => call.campaignName === c.name && (call.resultCode === '202' || call.resultCode === '203') && !isBlacklisted(call.phone));
+            if (!retryTargets.length) { alert('재통화할 미연결(부재·전화돌림) 통화 이력이 없습니다.'); return; }
+            retryTargets.forEach((call, idx) => state.dialQueue.push({
+                id: 'RD-' + Date.now() + '-' + idx, campaignId: c.id, campaignName: c.name + ' (재통화)',
+                name: call.customerName, phone: call.phone, birth: '-', gender: '-', age: '-', address: '-', isPaid: c.isPaid
+            }));
+            c.status = '활성'; saveState(); renderCurrent();
+            alert(`미연결 ${retryTargets.length}건이 발신 대기열에 재투입되었습니다.`);
+        },
         deleteCampaign: (id) => { if (!confirm('해당 DB 파일 캠페인을 제거하시겠습니까?')) return; state.campaigns = state.campaigns.filter(x => x.id !== id); saveState(); renderCurrent(); },
         toggleRecSelect: (id, ch) => { if (ch) selectedReceptions.add(id); else selectedReceptions.delete(id); },
         distributeSelectedTo2nd: () => {
@@ -1265,7 +1383,12 @@
         addDepartment: (ev) => { ev.preventDefault(); const n = document.getElementById('deptNameInput').value.trim(), m = document.getElementById('deptMgrInput').value.trim(), nt = document.getElementById('deptNoteInput').value.trim(); if (!n) return; state.departments.push({ id: 'D' + String(state.departments.length + 1).padStart(2, '0'), name: n, manager: m, active: true, note: nt }); saveState(); renderCurrent(); },
         toggleDept: (id) => { const d = state.departments.find(x => x.id === id); if (d) { d.active = !d.active; saveState(); renderCurrent(); } },
         openStaffModal: (editId) => {
-            const deptSel = document.getElementById('stfDept'); if (deptSel) deptSel.innerHTML = state.departments.map(d => `<option value="${esc(d.name)}">${esc(d.name)}</option>`).join('');
+            const deptSel = document.getElementById('stfDept');
+            if (deptSel) {
+                deptSel.innerHTML = state.departments.length
+                    ? state.departments.map(d => `<option value="${esc(d.name)}">${esc(d.name)}</option>`).join('')
+                    : '<option value="미배정">미배정 (부서 미등록)</option>';
+            }
             const s = editId ? state.staff.find(x => x.id === editId) : null;
             document.getElementById('stfEditId').value = s ? s.id : ''; document.getElementById('stfUserId').value = s ? s.userId : ''; document.getElementById('stfName').value = s ? s.name : '';
             if (s && deptSel) deptSel.value = s.dept; document.getElementById('stfRole').value = s ? s.role : '1차상담원';
@@ -1294,7 +1417,20 @@
             callToCallGas('web/points/adjust', { type, category: type === '충전' ? '지사충전' : '관리자조정', amount: signed, note, actor: getToCallUser().name || '관리자' }).catch(() => {});
         },
         shiftMonth: (delta) => { const [y, m] = (state.calendarMonth || todayStr(0).slice(0, 7)).split('-').map(Number); const d = new Date(y, m - 1 + delta, 1); state.calendarMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; renderCurrent(); },
-        resetDemoData: () => { if (!confirm('로컬 데이터를 초기화하시겠습니까?')) return; localStorage.removeItem(KEY_STATE); state = createInitialState(); saveState(); renderCurrent(); },
+        clearCacheAndResync: async () => {
+            if (!confirm('브라우저 임시 캐시(tocall_*)를 비우고 실서버 GAS 데이터를 다시 불러오시겠습니까?')) return;
+            try {
+                localStorage.removeItem(KEY_STATE_LEGACY);
+                localStorage.removeItem(KEY_STATE);
+                localStorage.removeItem(KEY_GAS_OVERRIDE);
+            } catch (_) {}
+            state = createEmptyState();
+            selectedReceptions.clear();
+            liveSyncOk = false;
+            renderCurrent();
+            const ok = await hydrateFromLiveGas();
+            alert(ok ? '로컬 캐시를 비우고 실서버 GAS 최신 데이터로 재동기화했습니다.' : '로컬 캐시를 비웠으나 실서버 GAS 연결에 실패했습니다.');
+        },
         dialerStart, dialerEnd, dialerSaveResult,
         dialerTogglePause: () => { dialer.paused = !dialer.paused; if (dialer.paused && dialer.countdownTimer) { clearTimeout(dialer.countdownTimer); dialer.countdownTimer = null; } dialer.statusText = dialer.paused ? '일시정지됨' : '일시정지 해제'; renderCurrent(); },
         setDialerMode: (mode) => { if (dialer.phase === 'calling' || dialer.phase === 'after_call') { alert('통화 중에는 모드를 바꿀 수 없습니다.'); return; } clearDialerTimers(); dialer.mode = mode; dialer.statusText = mode === 'auto' ? '자동발신 모드' : '수동발신 모드'; renderCurrent(); },
