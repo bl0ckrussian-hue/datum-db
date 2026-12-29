@@ -953,7 +953,8 @@
             }, 5000);
 
             const kb = (bytes.length / 1024).toFixed(1);
-            const verTxt = res.version ? `v${res.version}` : `v${CFG.APK_VERSION}`;
+            const cleanVer = String(res.version || CFG.APK_VERSION || '1.0.0').replace(/\.apk$/i, '').replace(/^v/i, '').trim();
+            const verTxt = `v${cleanVer || CFG.APK_VERSION}`;
             setApkDownloadUi('다운로드 완료', false, `다운로드 완료: ${fileName} (${verTxt} · ${kb} KB)`, false);
             setTimeout(() => {
                 if (!apkDownloadBusy) {
