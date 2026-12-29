@@ -64,17 +64,30 @@
             title: `${CFG.BRAND_NAME} 안드로이드 앱 (v${CFG.APK_VERSION}) 설치 및 배포 안내`,
             updatedAt: '2026-12-29',
             body: `
+                <div style="background:#FAFAFA; border:1px solid #111111; padding:18px 20px; margin-bottom:18px;">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap;">
+                        <div>
+                            <div style="font-size:14px; font-weight:700; color:#111111; margin-bottom:4px;">${CFG.BRAND_NAME} 안드로이드 설치 파일 즉시 내려받기</div>
+                            <div style="font-size:12px; color:#555555; line-height:1.6;">비공개 사내 배포 폴더(<code>03_투콜_앱배포및공지</code>)의 최신 APK를 구글 계정 로그인 없이 단말기로 바로 내려받습니다.</div>
+                        </div>
+                        <button type="button" id="tcApkDownloadBtnBody" onclick="ToCallApp.downloadLatestApk(this)" class="tc-btn">앱 설치 파일 내려받기 (.apk)</button>
+                    </div>
+                    <div id="tcApkDownloadStatus" class="tnum" style="margin-top:10px; font-size:12px; color:#111111; min-height:18px;">최신 배포 파일 자동 감지 · 기본 파일명 <code>${CFG.APK_FILENAME}</code></div>
+                    <div id="tcKakaoBrowserNotice" style="margin-top:10px; padding:10px 12px; background:#FFFFFF; border:1px solid #E5E5E5; font-size:12px; color:#444444; line-height:1.6;">
+                        <strong style="color:#111111;">카카오톡으로 링크를 여신 경우 안내:</strong> 카카오톡 내장 브라우저에서는 보안 정책상 <code>.apk</code> 파일 다운로드가 차단될 수 있습니다. 화면 우측 하단(또는 상단) 메뉴에서 <strong>[다른 브라우저로 열기]</strong>를 선택해 <strong>크롬(Chrome)</strong> 또는 <strong>삼성 인터넷</strong>으로 전환한 뒤 내려받아 주세요.
+                    </div>
+                </div>
                 <h4>1. 앱 배포 파일 및 권장 사양</h4>
                 <ul>
                     <li>설치 파일명: <code>${CFG.APK_FILENAME}</code> (식별자 <code>com.tocall.autodialer</code> · 표시명 <strong>${CFG.BRAND_NAME}</strong>)</li>
                     <li>지원 운영체제: Android 8.0 (API 26) 이상 ~ Android 14/15 (API 34+)</li>
-                    <li>보관 위치: 구글 드라이브 <code>DATUM_System / 05_데이텀투콜_System / 03_투콜_앱배포및공지</code> (비공개 사내 배포 전용)</li>
+                    <li>보관 위치: 구글 드라이브 <code>DATUM_System / 05_데이텀투콜_System / 03_투콜_앱배포및공지</code> (비공개 사내 배포 전용 · 최신 파일 자동 서빙)</li>
                     <li>보안 원칙: HTTPS 전용 통신(GAS 302 리다이렉트 호환), 단말 백업 비활성화, 서버 SHA-256 검증 후 로컬 녹취 안전 정리</li>
                 </ul>
                 <h4>2. APK 최초 설치 절차</h4>
                 <ol>
-                    <li>지사 관리자가 비공개 배포 폴더에서 공유한 최신 <code>${CFG.APK_FILENAME}</code>을 단말기로 내려받습니다.</li>
-                    <li>파일 실행 시 <strong>[이 출처의 앱 허용]</strong> 설정을 켜고 설치를 완료합니다.</li>
+                    <li>상단의 <strong>[앱 설치 파일 내려받기 (.apk)]</strong> 버튼을 눌러 최신 <code>${CFG.APK_FILENAME}</code>을 단말기로 내려받습니다.</li>
+                    <li>내려받은 파일 실행 시 <strong>[이 출처의 앱 허용]</strong> 설정을 켜고 설치를 완료합니다.</li>
                     <li>앱 실행 후 <strong>[07. 직원 관리]</strong>에 등록된 아이디·비밀번호로 로그인하고 4종 필수 권한을 허용합니다.</li>
                 </ol>
                 <h4>3. 강제 업데이트 및 중복 기기 로그인 제어</h4>
@@ -242,6 +255,7 @@
     let currentBlobUrl = '';
     let liveSyncOk = false;
     let lastSyncAt = '';
+    let apkDownloadBusy = false;
 
     const dialer = {
         mode: 'auto', phase: 'idle', paused: false, currentLead: null,
@@ -843,7 +857,10 @@
         const tabs = [{ k: 'apk', label: '앱 APK 다운로드 안내' }, { k: 'samsung', label: '삼성폰 셋팅 가이드' }, { k: 'lg', label: 'LG폰 셋팅 가이드' }, { k: 'manager', label: '지사장용 사용설명서' }];
         const doc = BUILTIN_NOTICES[currentNoticeKey] || BUILTIN_NOTICES.apk;
         return `
-            ${pageHeaderHtml('notices', `<button type="button" onclick="window.print()" class="tc-btn tc-btn-secondary tc-btn-xs">매뉴얼 인쇄</button>`)}
+            ${pageHeaderHtml('notices', `
+                <button type="button" id="tcApkDownloadBtnTop" onclick="ToCallApp.downloadLatestApk(this)" class="tc-btn tc-btn-xs">앱 설치 파일 내려받기 (.apk)</button>
+                <button type="button" onclick="window.print()" class="tc-btn tc-btn-secondary tc-btn-xs">매뉴얼 인쇄</button>
+            `)}
             <div class="tc-tabs">${tabs.map(t => `<button type="button" class="tc-tab ${currentNoticeKey === t.k ? 'is-active' : ''}" onclick="ToCallApp.setNoticeTab('${t.k}')">${t.label}</button>`).join('')}</div>
             <div class="tc-manual-box">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding-bottom:12px; margin-bottom:14px; border-bottom:1px solid #111111; flex-wrap:wrap;">
@@ -852,6 +869,106 @@
                 </div>
                 ${doc.body}
             </div>`;
+    }
+
+    function setApkDownloadUi(label, disabled, statusMsg, isError) {
+        const btnIds = ['tcApkDownloadBtnTop', 'tcApkDownloadBtnBody'];
+        btnIds.forEach(id => {
+            const btn = document.getElementById(id);
+            if (btn) {
+                btn.disabled = !!disabled;
+                btn.textContent = label;
+            }
+        });
+        const statusEl = document.getElementById('tcApkDownloadStatus');
+        if (statusEl && statusMsg != null) {
+            statusEl.style.color = isError ? '#9B1C1C' : '#111111';
+            statusEl.textContent = statusMsg;
+        } else if (!statusEl && isError && statusMsg) {
+            alert(statusMsg);
+        }
+    }
+
+    async function downloadLatestApk() {
+        if (apkDownloadBusy) return;
+        const ua = (navigator.userAgent || '');
+        const isKakaoInApp = /KAKAOTALK/i.test(ua);
+        if (isKakaoInApp) {
+            const noticeEl = document.getElementById('tcKakaoBrowserNotice');
+            if (noticeEl) {
+                noticeEl.style.borderColor = '#111111';
+                noticeEl.style.background = '#FAFAFA';
+            }
+            alert('카카오톡 내장 브라우저에서는 설치 파일(.apk) 다운로드가 차단될 수 있습니다.\n우측 하단 또는 상단 메뉴에서 [다른 브라우저로 열기]를 눌러 크롬 또는 삼성 인터넷으로 접속한 뒤 내려받아 주세요.');
+        }
+
+        const url = getActiveGasUrl();
+        if (!url) {
+            setApkDownloadUi('앱 설치 파일 내려받기 (.apk)', false, '연동된 데이텀투콜 백엔드 주소가 설정되어 있지 않습니다.', true);
+            return;
+        }
+
+        apkDownloadBusy = true;
+        setApkDownloadUi('파일 준비 중...', true, '비공개 배포 서버에서 최신 APK 설치 파일을 불러오는 중입니다...', false);
+
+        try {
+            let res = null;
+            try {
+                res = await callToCallGas('app/apk', {});
+            } catch (_) {
+                const sep = url.indexOf('?') > -1 ? '&' : '?';
+                const resp = await fetch(`${url}${sep}route=app/apk`, { method: 'GET' });
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                res = await resp.json();
+            }
+
+            if (!res || !res.ok || !res.base64) {
+                const rawErr = (res && res.error) ? String(res.error) : '최신 APK 데이터를 불러오지 못했습니다.';
+                const hint = rawErr.indexOf('지원하지 않는 라우트') > -1
+                    ? ' (구글 앱스 스크립트에 최신 datum_tocall_gas.gs 반영 및 새 버전 배포가 필요합니다.)'
+                    : '';
+                setApkDownloadUi('앱 설치 파일 내려받기 (.apk)', false, `내려받기 실패: ${rawErr}${hint}`, true);
+                return;
+            }
+
+            const cleanB64 = String(res.base64).replace(/\s+/g, '');
+            const bin = atob(cleanB64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+
+            const mimeType = res.mimeType || 'application/vnd.android.package-archive';
+            const fileName = res.fileName || CFG.APK_FILENAME || 'datum-tocall-1.0.0.apk';
+            const blob = new Blob([bytes], { type: mimeType });
+            const objUrl = URL.createObjectURL(blob);
+
+            const link = document.createElement('a');
+            link.href = objUrl;
+            link.download = fileName;
+            link.style.display = 'none';
+            document.body.appendChild(link);
+            link.click();
+            setTimeout(() => {
+                try { document.body.removeChild(link); } catch (_) {}
+                try { URL.revokeObjectURL(objUrl); } catch (_) {}
+            }, 5000);
+
+            const kb = (bytes.length / 1024).toFixed(1);
+            const verTxt = res.version ? `v${res.version}` : `v${CFG.APK_VERSION}`;
+            setApkDownloadUi('다운로드 완료', false, `다운로드 완료: ${fileName} (${verTxt} · ${kb} KB)`, false);
+            setTimeout(() => {
+                if (!apkDownloadBusy) {
+                    const btnIds = ['tcApkDownloadBtnTop', 'tcApkDownloadBtnBody'];
+                    btnIds.forEach(id => {
+                        const b = document.getElementById(id);
+                        if (b && b.textContent === '다운로드 완료') b.textContent = '앱 설치 파일 내려받기 (.apk)';
+                    });
+                }
+            }, 3500);
+        } catch (err) {
+            setApkDownloadUi('앱 설치 파일 내려받기 (.apk)', false, `내려받기 오류: ${err && err.message ? err.message : String(err)}`, true);
+        } finally {
+            apkDownloadBusy = false;
+        }
     }
 
     function renderBillingAmount() {
@@ -1112,6 +1229,7 @@
         selectMenu, renderCurrent, syncLiveNow: hydrateFromLiveGas, openLoginGate, submitStandaloneLogin,
         setRecTab: (k) => { currentRecTab = k; renderCurrent(); },
         setNoticeTab: (k) => { currentNoticeKey = k; renderCurrent(); },
+        downloadLatestApk,
         openRecordingPlayer, closeAudioModal, openModal, closeModal, openCampaignModal, submitNewCampaign,
         toggleCampaignStatus: (id) => { const c = state.campaigns.find(x => x.id === id); if (c) { c.status = c.status === '활성' ? '비활성' : '활성'; saveState(); renderCurrent(); } },
         redialCampaign: (id) => { const c = state.campaigns.find(x => x.id === id); if (!c) return; for (let i = 0; i < 3; i++) state.dialQueue.push({ id: 'RD-' + Date.now() + '-' + i, campaignId: c.id, campaignName: c.name + ' (재통화)', name: `재통화대상${i + 1}`, phone: `010-721${i}-${5510 + i * 13}`, birth: '1980-08-14', gender: '남', age: 46, address: '수도권', isPaid: c.isPaid }); c.status = '활성'; saveState(); renderCurrent(); },
