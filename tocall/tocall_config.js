@@ -13,8 +13,8 @@
         TOCALL_GAS_URL: 'https://script.google.com/macros/s/AKfycbx74G7srQx7iqTC6PsrU6fFoEsAqPxrAxS8_YAXKAkiQ_i7j5DfhuWtOYE9W9FgbVupFg/exec',
         ALLOW_DATUM_SSO: true,
         STORAGE_PREFIX: 'tocall_',
-        APK_VERSION: '1.0.0',
-        APK_FILENAME: 'datum-tocall-1.0.0.apk',
+        APK_VERSION: '1.0.1',
+        APK_FILENAME: 'datum-tocall-1.0.1.apk',
         PARENT_PORTAL_URL: '../index.html'
     });
 })(window);
