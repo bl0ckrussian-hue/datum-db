@@ -21,6 +21,7 @@
                 <a href="db_products.html" class="datum-nav-link">DB상품 · 마케터</a>
                 <button type="button" id="navOrderBtn" onclick="switchView('order')" class="datum-nav-link">DB 주문신청</button>
                 <button type="button" onclick="openDbAssign()" class="datum-nav-link">고객정보관리</button>
+                <a href="datum_tocall.html" class="datum-nav-link">데이텀투콜</a>
             </nav>
 
             <div class="datum-auth-bar">
@@ -88,7 +89,7 @@
                                 <p class="datum-subtitle">배정 DB 열람, 비공개 녹취 스트리밍 청취, 불량 DB A/S 신청 및 증빙 제출</p>
                             </div>
                             <div class="datum-portal-card-foot">
-                                <span class="tnum" style="font-size:11.5px; color:#666666;">열람 기한 30일(720시간)</span>
+                                <span class="tnum" style="font-size:11.5px; color:#666666;">열람 기한 1년(365일)</span>
                                 <span style="font-size:12px; font-weight:600; color:#111111; letter-spacing:0.04em;">배정 DB 열기 &rarr;</span>
                             </div>
                         </div>
@@ -566,12 +567,13 @@
         <button type="button" id="mNavMainBtn" onclick="switchView('main')" class="datum-mobile-tab is-active">홈</button>
         <a href="db_products.html" class="datum-mobile-tab">DB상품</a>
         <button type="button" id="mNavOrderBtn" onclick="switchView('order')" class="datum-mobile-tab">DB주문신청</button>
-        <button type="button" onclick="openDbAssign()" class="datum-mobile-tab">고객정보관리</button>
+        <button type="button" onclick="openDbAssign()" class="datum-mobile-tab">고객관리</button>
+        <a href="datum_tocall.html" class="datum-mobile-tab">투콜</a>
     </nav>
 
     <footer class="datum-footer">
         <p style="margin:0; font-weight:600; color:#111111; letter-spacing:0.08em;">DATUM &middot; (주)해송홀딩스</p>
-        <p style="margin:6px 0 0; color:#666666;">법인명: (주)해송홀딩스 &middot; 플랫폼: 데이텀(DATUM) B2B DB 오픈 마켓플레이스 &middot; 배정 DB 열람 기한: 일괄 30일(720시간)</p>
+        <p style="margin:6px 0 0; color:#666666;">법인명: (주)해송홀딩스 &middot; 플랫폼: 데이텀(DATUM) B2B DB 오픈 마켓플레이스 &middot; 배정 DB 열람 기한: 일괄 1년(365일 / 8,760시간)</p>
         <div class="datum-footer-links">
             <button type="button" onclick="openPolicyModal('terms')" class="datum-footer-link">이용약관</button>
             <span class="datum-divider-v" aria-hidden="true"></span>
@@ -580,6 +582,6 @@
         <p style="margin:8px 0 0;">&copy; 2026 (주)해송홀딩스</p>
     </footer>
 
-    <script src="./datum_main.js?v=20261224_v2"></script>
+    <script src="./datum_main.js?v=20261229_tocall1"></script>
 </body>
 </html>

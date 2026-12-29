@@ -1,0 +1,565 @@
+/* ============================================================================
+ * DATUM ToCall ((주)해송홀딩스) — 데이텀투콜 17개 관제 콘솔 전용 스타일시트
+ * Design System: Pure White #FFFFFF · Surface #FAFAFA · Ink #111111 · 1px #E5E5E5
+ * Strict Rules: 0px Radius · Zero Shadow · Zero Gradient · Tabular Nums
+ * ============================================================================ */
+
+.tc-layout {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  min-height: calc(100vh - 69px);
+  background: var(--bg-canvas);
+}
+
+.tc-sidebar {
+  border-right: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  padding: 18px 0 32px;
+  position: sticky;
+  top: 69px;
+  height: calc(100vh - 69px);
+  overflow-y: auto;
+}
+
+.tc-sidebar-group {
+  padding: 12px 16px 6px;
+}
+
+.tc-sidebar-group + .tc-sidebar-group {
+  border-top: 1px solid var(--border-hairline);
+  margin-top: 6px;
+}
+
+.tc-sidebar-heading {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  letter-spacing: 0.04em;
+  margin: 0 0 6px;
+  padding: 0 8px;
+}
+
+.tc-nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.tc-nav-item:hover {
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  border-color: var(--border-hairline);
+}
+
+.tc-nav-item.is-active {
+  background: var(--ink-primary);
+  color: var(--bg-canvas);
+  border-color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.tc-nav-badge {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-nav-item.is-active .tc-nav-badge {
+  border-color: #444444;
+  background: #222222;
+  color: #FFFFFF;
+}
+
+.tc-workspace {
+  min-width: 0;
+  padding: 28px 32px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.tc-page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--ink-primary);
+  flex-wrap: wrap;
+}
+
+.tc-page-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+}
+
+.tc-page-desc {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.tc-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tc-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 10px;
+}
+
+.tc-kpi-card {
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tc-kpi-card.is-dark {
+  background: var(--ink-primary);
+  border-color: var(--ink-primary);
+  color: var(--bg-canvas);
+}
+
+.tc-kpi-label {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+  font-weight: 500;
+}
+
+.tc-kpi-card.is-dark .tc-kpi-label {
+  color: #CCCCCC;
+}
+
+.tc-kpi-val {
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.tc-kpi-card.is-dark .tc-kpi-val {
+  color: #FFFFFF;
+}
+
+.tc-kpi-sub {
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-kpi-card.is-dark .tc-kpi-sub {
+  color: #BBBBBB;
+}
+
+.tc-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.tc-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.tc-card {
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+  padding: 18px 20px;
+}
+
+.tc-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border-hairline);
+  flex-wrap: wrap;
+}
+
+.tc-card-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+/* Agent live status cards */
+.tc-agent-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.tc-agent-card {
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tc-agent-card.state-calling {
+  border-color: var(--ink-primary);
+  background: var(--bg-canvas);
+}
+
+.tc-agent-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tc-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+}
+
+.tc-status-pill.is-solid {
+  background: var(--ink-primary);
+  border-color: var(--ink-primary);
+  color: var(--bg-canvas);
+}
+
+.tc-status-pill.is-danger {
+  background: var(--accent-danger-bg);
+  border-color: var(--accent-danger);
+  color: var(--accent-danger);
+}
+
+/* Minimal Architectural Charts */
+.tc-ratio-bar {
+  width: 100%;
+  height: 22px;
+  display: flex;
+  border: 1px solid var(--ink-primary);
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+
+.tc-ratio-seg-dark {
+  background: var(--ink-primary);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-ratio-seg-light {
+  background: #E5E5E5;
+  color: var(--ink-primary);
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-bar-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 72px;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+
+.tc-bar-track {
+  height: 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  position: relative;
+}
+
+.tc-bar-fill {
+  height: 100%;
+  background: var(--ink-primary);
+  transition: width 0.25s ease;
+}
+
+/* Tabs inside views */
+.tc-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  border-bottom: 1px solid var(--border-hairline);
+  overflow-x: auto;
+}
+
+.tc-tab {
+  min-height: 40px;
+  padding: 0 16px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tc-tab.is-active {
+  color: var(--ink-primary);
+  border-bottom-color: var(--ink-primary);
+}
+
+/* Calendar grid (Own DB Management) */
+.tc-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-top: 1px solid var(--border-hairline);
+  border-left: 1px solid var(--border-hairline);
+}
+
+.tc-cal-head {
+  padding: 8px 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+  color: var(--ink-secondary);
+}
+
+.tc-cal-cell {
+  min-height: 82px;
+  padding: 6px 8px;
+  border-right: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tc-cal-cell.is-muted {
+  background: #FAFAFA;
+  color: #BBBBBB;
+}
+
+.tc-cal-day {
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-cal-item {
+  font-size: 10.5px;
+  padding: 2px 5px;
+  background: var(--ink-primary);
+  color: #FFFFFF;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Switch toggle */
+.tc-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.tc-switch input {
+  width: 16px;
+  height: 16px;
+  accent-color: #111111;
+  cursor: pointer;
+}
+
+/* Web Test Dialer panel */
+.tc-dialer-shell {
+  border: 1px solid var(--ink-primary);
+  background: var(--bg-canvas);
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+}
+
+.tc-dialer-phone {
+  border-right: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tc-dialer-screen {
+  border: 1px solid var(--ink-primary);
+  background: var(--bg-canvas);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tc-dialer-number {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-result-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.tc-result-btn {
+  min-height: 38px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+}
+
+.tc-result-btn:hover:not(:disabled) {
+  border-color: var(--ink-primary);
+  background: var(--ink-primary);
+  color: #FFFFFF;
+}
+
+.tc-result-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tc-result-btn.is-primary {
+  border-color: var(--ink-primary);
+  background: var(--ink-primary);
+  color: #FFFFFF;
+}
+
+/* Notice manual typography */
+.tc-manual-box {
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+  padding: 20px 24px;
+  line-height: 1.75;
+  font-size: 13px;
+  color: #222222;
+}
+
+.tc-manual-box h4 {
+  margin: 18px 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  border-bottom: 1px solid var(--border-hairline);
+  padding-bottom: 6px;
+}
+
+.tc-manual-box h4:first-child {
+  margin-top: 0;
+}
+
+.tc-manual-box ol,
+.tc-manual-box ul {
+  margin: 6px 0 12px;
+  padding-left: 20px;
+}
+
+.tc-manual-box li {
+  margin-bottom: 4px;
+}
+
+/* Mobile drawer button */
+.tc-mobile-menu-bar {
+  display: none;
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  padding: 10px 16px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+@media (max-width: 1024px) {
+  .tc-layout {
+    grid-template-columns: 1fr;
+  }
+  .tc-mobile-menu-bar {
+    display: flex;
+  }
+  .tc-sidebar {
+    display: none;
+    position: static;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--ink-primary);
+  }
+  .tc-sidebar.is-open {
+    display: flex;
+  }
+  .tc-workspace {
+    padding: 20px 16px 56px;
+  }
+  .tc-grid-2,
+  .tc-grid-3,
+  .tc-dialer-shell {
+    grid-template-columns: 1fr;
+  }
+  .tc-dialer-phone {
+    border-right: 0;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+}

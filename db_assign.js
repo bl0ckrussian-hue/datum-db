@@ -1,5 +1,5 @@
 /* ============================================================================
- * DATUM ((주)해송홀딩스) — 배정 DB 열람(30일/720시간) · PC/모바일 통합 Blob URL 녹취 · A/S 모듈
+ * DATUM ((주)해송홀딩스) — 배정 DB 열람(1년/365일/8,760시간) · PC/모바일 통합 Blob URL 녹취 · A/S 모듈
  * 주의: DATUM 전용 GAS 엔드포인트 및 세션 키 유지 (ItsRion과 절대 혼용 금지)
  * - 구글 드라이브 전 폴더 비공개(제한됨) 정책에 맞춰 PC·모바일 모두 외부 iframe 완전 제거
  * - GAS mode=getAudio (인가 검증 + Base64 -> 브라우저 Blob URL) 단일 스트리밍 통일
@@ -18,7 +18,7 @@ const DATUM_LEGAL_DOCS = {
     terms: {
         title: "데이텀(DATUM) 서비스 이용약관",
         html: `
-            <p style="margin-top:0;"><strong>배정 DB 열람 및 자동 회수 기준</strong><br>배정된 모든 DB 및 녹취 자료는 배정일 기준 일괄 30일(720시간) 공개 후 자동 회수됩니다. A/S 승인 처리 시에도 즉시 회수 시트로 이관되어 열람 권한이 종료됩니다.</p>
+            <p style="margin-top:0;"><strong>배정 DB 열람 및 자동 회수 기준</strong><br>배정된 모든 DB 및 녹취 자료는 배정일 기준 일괄 1년(365일 / 8,760시간) 공개 후 자동 회수됩니다. A/S 승인 처리 시에도 즉시 회수 시트로 이관되어 열람 권한이 종료됩니다.</p>
             <p style="margin-bottom:0;"><strong>비공개 접근 통제</strong><br>구글 드라이브 원본 폴더는 관리자 전용 비공개로 보호되며, 본 뷰어에서 인가된 배정 회원에게만 세션 검증 후 스트리밍 재생됩니다.</p>
         `
     },
@@ -135,7 +135,7 @@ function format30DayValidity(db) {
         const cleaned = String(db.assignDate).replace(/\./g, '-').trim();
         const dt = new Date(cleaned);
         if (!isNaN(dt.getTime())) {
-            const totalHours = 720;
+            const totalHours = 8760;
             const elapsedHours = Math.max(0, Math.floor((Date.now() - dt.getTime()) / (1000 * 60 * 60)));
             const remainHours = Math.max(0, totalHours - elapsedHours);
             const remainDays = Math.floor(remainHours / 24);
@@ -143,7 +143,7 @@ function format30DayValidity(db) {
             return `${remainDays}일 ${remH}시간 남음`;
         }
     }
-    return '30일 (720시간)';
+    return '1년 (365일 / 8,760시간)';
 }
 
 function renderAsBadge(asApproval) {

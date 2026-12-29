@@ -17,7 +17,7 @@ const DATUM_LEGAL_DOCS = {
         html: `
             <p style="margin-top:0;"><strong>제1조 (목적)</strong><br>본 약관은 (주)해송홀딩스(이하 "회사")가 운영하는 B2B DB 오픈 마켓플레이스 데이텀(DATUM)의 회원 가입, DB 상품 주문, 7대 통합 권역 무인 배분, A/S 접수 및 마케터 입점 이용 조건을 규정합니다.</p>
             <p><strong>제2조 (마케터 입점 및 서류 검증)</strong><br>마케터로 상품을 등록·판매하려면 사업자등록증과 개인정보 제3자 제공동의 증빙서류를 제출하여 관리자 승인을 완료해야 하며, 제출된 서류는 관리자 전용 비공개 폴더에 보관됩니다.</p>
-            <p style="margin-bottom:0;"><strong>제3조 (배정 DB 열람 기한)</strong><br>모든 배정 DB는 배정일 기준 일괄 30일(720시간) 공개 후 자동 회수됩니다.</p>
+            <p style="margin-bottom:0;"><strong>제3조 (배정 DB 열람 기한)</strong><br>모든 배정 DB는 배정일 기준 일괄 1년(365일 / 8,760시간) 공개 후 자동 회수됩니다.</p>
         `
     },
     privacy: {
