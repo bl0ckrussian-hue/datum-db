@@ -205,6 +205,37 @@
             .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
+    function escJsArg(s) {
+        return esc(String(s == null ? '' : s)
+            .replace(/\\/g, '\\\\')
+            .replace(/'/g, "\\'")
+            .replace(/\r|\n/g, ' '));
+    }
+
+    function validateSpreadsheetFile(file) {
+        if (!file || !file.name) return { ok: false, message: '파일을 선택해 주세요.' };
+        const blocked = ['html', 'htm', 'svg', 'js', 'mjs', 'exe', 'bat', 'cmd', 'sh', 'php'];
+        const segs = String(file.name).toLowerCase().split('.');
+        if (segs.length < 2) return { ok: false, message: '확장자가 없는 파일은 업로드할 수 없습니다.' };
+        for (let i = 1; i < segs.length; i++) {
+            if (blocked.includes(segs[i])) return { ok: false, message: `보안상 차단된 파일 형식(.${segs[i]})입니다.` };
+        }
+        const ext = segs[segs.length - 1];
+        if (!['xls', 'xlsx', 'csv'].includes(ext)) return { ok: false, message: '허용된 엑셀/CSV 형식(.xls, .xlsx, .csv)만 업로드할 수 있습니다.' };
+        if (file.size > 15 * 1024 * 1024) return { ok: false, message: '파일 용량은 15MB 이하만 업로드할 수 있습니다.' };
+        return { ok: true, ext };
+    }
+
+    async function computeSha256HexClient(uint8Bytes) {
+        if (!global.crypto || !global.crypto.subtle) return '';
+        try {
+            const hashBuf = await global.crypto.subtle.digest('SHA-256', uint8Bytes);
+            return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        } catch (_) {
+            return '';
+        }
+    }
+
     function fmtNum(n) { return Number(n || 0).toLocaleString('ko-KR'); }
     function fmtSec(sec) {
         const s = Math.max(0, Math.floor(Number(sec || 0)));
@@ -334,11 +365,10 @@
             return { authenticated: true, name: tcName, userId: localStorage.getItem(KEY_UID) || '', role: localStorage.getItem(KEY_ROLE) || '관리자', token: tcToken, source: 'tocall' };
         }
         if (CFG.ALLOW_DATUM_SSO) {
-            const ssoName = localStorage.getItem('rion_logged_user') || '';
+            const ssoName = localStorage.getItem('datum_logged_user') || '';
             if (ssoName) {
-                return { authenticated: true, name: ssoName, userId: localStorage.getItem('datum_logged_id') || '', role: '운영자', token: '', source: 'sso' };
+                return { authenticated: false, name: ssoName, userId: localStorage.getItem('datum_logged_id') || '', role: '투콜 로그인 필요', token: '', source: 'sso_hint' };
             }
-            return { authenticated: true, name: '지사장 콘솔', userId: '', role: '운영모드', token: '', source: 'open' };
         }
         return { authenticated: false, name: '', userId: '', role: '', token: '', source: 'none' };
     }
@@ -384,12 +414,17 @@
         }
     }
 
-    // ── 공통 CSV(UTF-8 BOM) 엑셀 다운로드 유틸리티 (9개 메뉴 공통) ──
+    // ── 공통 CSV(UTF-8 BOM) 엑셀 다운로드 유틸리티 (9개 메뉴 공통 · 수식 인젝션 방어) ──
+    function sanitizeCsvCell(v) {
+        const s = String(v == null ? '' : v);
+        const neutralized = /^[=+\-@\t\r]/.test(s) ? ("'" + s) : s;
+        return `"${neutralized.replace(/"/g, '""')}"`;
+    }
+
     function exportCsvExcel(menuLabel, headers, rows) {
         const safeMenu = String(menuLabel || '내보내기').replace(/[\\/:*?"<>|\s]+/g, '_');
         const filename = `데이텀투콜_${safeMenu}_${fileStampStr()}.csv`;
-        const csvCell = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
-        const lines = [headers.map(csvCell).join(',')].concat((rows || []).map(r => r.map(csvCell).join(',')));
+        const lines = [headers.map(sanitizeCsvCell).join(',')].concat((rows || []).map(r => r.map(sanitizeCsvCell).join(',')));
         const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -441,7 +476,19 @@
         </div>`;
     }
 
-    // ── GAS 실서버 통신 엔진 ──
+    // ── GAS 실서버 통신 엔진 (세션 만료 401 자동 로그인 게이트 유도) ──
+    function handleSessionExpiredUi(msg) {
+        localStorage.removeItem(KEY_TOKEN);
+        liveSyncOk = false;
+        updateBadges();
+        const err = document.getElementById('tcLoginError');
+        if (err && msg) {
+            err.textContent = msg;
+            err.classList.remove('hidden');
+        }
+        openLoginGate();
+    }
+
     async function callToCallGas(route, payload) {
         const url = getActiveGasUrl();
         if (!url) return null;
@@ -456,12 +503,44 @@
             body: JSON.stringify(body)
         });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        return resp.json();
+        const json = await resp.json();
+        if (json && (json.sessionExpired || json.code === 401) && route !== 'auth/login_v2') {
+            handleSessionExpiredUi(json.error || '인증 세션이 만료되었습니다. 다시 로그인해 주세요.');
+        }
+        return json;
+    }
+
+    async function fetchPublicAppLatest() {
+        const url = getActiveGasUrl();
+        if (!url) return;
+        try {
+            const sep = url.indexOf('?') > -1 ? '&' : '?';
+            const resp = await fetch(`${url}${sep}route=app/latest`, { method: 'GET' });
+            if (!resp.ok) return;
+            const res = await resp.json();
+            if (res && res.ok) {
+                state.latestApk = {
+                    fileName: res.fileName || CFG.APK_FILENAME,
+                    version: cleanVersionText(res.versionName, CFG.APK_VERSION),
+                    sizeBytes: Number(res.sizeBytes || 0),
+                    sha256: String(res.sha256 || ''),
+                    updatedAt: String(res.updatedAt || '')
+                };
+                updateBadges();
+                if (currentMenu === 'notices') renderCurrent();
+            }
+        } catch (_) {}
     }
 
     async function hydrateFromLiveGas() {
         const url = getActiveGasUrl();
         if (!url) return false;
+        if (!localStorage.getItem(KEY_TOKEN)) {
+            liveSyncOk = false;
+            updateBadges();
+            openLoginGate();
+            return false;
+        }
         try {
             const res = await callToCallGas('web/bootstrap', {});
             if (res && res.ok) {
@@ -652,18 +731,21 @@
     function openLoginGate() {
         const closeBtn = document.getElementById('tcLoginCloseBtn');
         const u = getToCallUser();
-        if (closeBtn) closeBtn.classList.toggle('hidden', !CFG.ALLOW_DATUM_SSO && !u.authenticated);
-        const err = document.getElementById('tcLoginError');
-        if (err) { err.textContent = ''; err.classList.add('hidden'); }
+        if (closeBtn) closeBtn.classList.toggle('hidden', !u.authenticated);
         openModal('tcLoginGate');
     }
 
     function logoutSession() {
         if (!confirm('데이텀투콜 세션에서 로그아웃하시겠습니까?')) return;
+        const curTok = localStorage.getItem(KEY_TOKEN) || '';
+        if (curTok) {
+            callToCallGas('auth/logout', { token: curTok }).catch(() => {});
+        }
         localStorage.removeItem(KEY_TOKEN);
         localStorage.removeItem(KEY_UID);
         localStorage.removeItem(KEY_USER);
         localStorage.removeItem(KEY_ROLE);
+        liveSyncOk = false;
         updateBadges();
         openLoginGate();
     }
@@ -1064,7 +1146,7 @@
                     <td>${esc(c.resultLabel)}</td>
                     <td class="num tnum">${fmtSec(c.durationSec)}</td>
                     <td class="tnum" style="font-size:11.5px; color:#666666;">${esc(c.recFileName || '-')}</td>
-                    <td class="center">${c.hasRecording ? `<button type="button" onclick="ToCallApp.openRecordingPlayer('${esc(c.callId)}')" class="tc-btn tc-btn-outline tc-btn-xs">Blob 청취</button>` : '<span style="color:#888888; font-size:11.5px;">녹취 없음</span>'}</td>
+                    <td class="center">${c.hasRecording ? `<button type="button" onclick="ToCallApp.openRecordingPlayer('${escJsArg(c.callId)}')" class="tc-btn tc-btn-outline tc-btn-xs">Blob 청취</button>` : '<span style="color:#888888; font-size:11.5px;">녹취 없음</span>'}</td>
                 </tr>`).join('') : `<tr><td colspan="9" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody>
             </table></div>
             ${renderPaginationHtml('recordings', pg)}`;
@@ -1120,9 +1202,9 @@
                     <td style="font-size:12px; max-width:220px;">${esc(c.memo || '-')}</td>
                     <td class="center"><span class="tc-status-pill ${c.secondStatus === 'DB승인' ? 'is-solid' : (c.secondStatus === 'DB반려' ? 'is-danger' : '')}">${esc(c.secondStatus || '2차 콜 대기')}</span></td>
                     <td class="center" style="white-space:nowrap;">
-                        <button type="button" onclick="ToCallApp.openReceptionModal('${esc(c.callId)}')" class="tc-btn tc-btn-outline tc-btn-xs">상세·메모</button>
-                        <button type="button" onclick="ToCallApp.setReceptionDecision('${esc(c.callId)}', 'DB승인')" class="tc-btn tc-btn-xs">DB승인</button>
-                        <button type="button" onclick="ToCallApp.setReceptionDecision('${esc(c.callId)}', 'DB반려')" class="tc-btn tc-btn-danger tc-btn-xs">DB반려</button>
+                        <button type="button" onclick="ToCallApp.openReceptionModal('${escJsArg(c.callId)}')" class="tc-btn tc-btn-outline tc-btn-xs">상세·메모</button>
+                        <button type="button" onclick="ToCallApp.setReceptionDecision('${escJsArg(c.callId)}', 'DB승인')" class="tc-btn tc-btn-xs">DB승인</button>
+                        <button type="button" onclick="ToCallApp.setReceptionDecision('${escJsArg(c.callId)}', 'DB반려')" class="tc-btn tc-btn-danger tc-btn-xs">DB반려</button>
                     </td>
                 </tr>`).join('') : `<tr><td colspan="9" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody>
             </table></div>
@@ -1205,7 +1287,7 @@
                     <td><span class="tc-tag tc-tag-surface">${esc(b.source)}</span></td>
                     <td>${esc(b.regBy)}</td>
                     <td class="tnum">${esc(b.regAt)}</td>
-                    <td class="center"><button type="button" onclick="ToCallApp.removeBlacklist('${esc(b.id)}')" class="tc-btn tc-btn-danger tc-btn-xs">삭제</button></td>
+                    <td class="center"><button type="button" onclick="ToCallApp.removeBlacklist('${escJsArg(b.id)}')" class="tc-btn tc-btn-danger tc-btn-xs">삭제</button></td>
                 </tr>`).join('') : `<tr><td colspan="10" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody>
             </table></div>
             ${renderPaginationHtml('blacklist', pg)}`;
@@ -1230,7 +1312,7 @@
             </div>
             <div class="tc-table-wrap"><table class="tc-table">
                 <thead><tr><th>부서 코드</th><th>지사명</th><th>부서명</th><th>책임자</th><th class="num">소속 인원</th><th>비고</th><th class="center">상태</th><th class="center">관리</th></tr></thead>
-                <tbody>${pg.slice.length ? pg.slice.map(d => `<tr><td class="tnum">${esc(d.id)}</td><td>${esc(d.branch || state.branchName)}</td><td style="font-weight:700;">${esc(d.name)}</td><td>${esc(d.manager)}</td><td class="num tnum">${state.staff.filter(s => s.dept === d.name).length}명</td><td>${esc(d.note)}</td><td class="center"><span class="tc-status-pill ${d.active ? 'is-solid' : ''}">${d.active ? '운영중' : '중지'}</span></td><td class="center"><button type="button" onclick="ToCallApp.toggleDept('${esc(d.id)}')" class="tc-btn tc-btn-secondary tc-btn-xs">${d.active ? '중지' : '활성화'}</button></td></tr>`).join('') : `<tr><td colspan="8" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody>
+                <tbody>${pg.slice.length ? pg.slice.map(d => `<tr><td class="tnum">${esc(d.id)}</td><td>${esc(d.branch || state.branchName)}</td><td style="font-weight:700;">${esc(d.name)}</td><td>${esc(d.manager)}</td><td class="num tnum">${state.staff.filter(s => s.dept === d.name).length}명</td><td>${esc(d.note)}</td><td class="center"><span class="tc-status-pill ${d.active ? 'is-solid' : ''}">${d.active ? '운영중' : '중지'}</span></td><td class="center"><button type="button" onclick="ToCallApp.toggleDept('${escJsArg(d.id)}')" class="tc-btn tc-btn-secondary tc-btn-xs">${d.active ? '중지' : '활성화'}</button></td></tr>`).join('') : `<tr><td colspan="8" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody>
             </table></div>
             ${renderPaginationHtml('departments', pg)}`;
     }
@@ -1288,15 +1370,15 @@
                     <td style="font-weight:700;">${esc(s.name)}</td>
                     <td class="tnum">${esc(s.userId)}</td>
                     <td>${esc(s.secondOwner || '-')}</td>
-                    <td class="center"><button type="button" onclick="ToCallApp.toggleStaffField('${esc(s.id)}', 'secondCallOn')" class="tc-status-pill ${s.secondCallOn ? 'is-solid' : ''}" style="cursor:pointer;">${s.secondCallOn ? 'ON' : 'OFF'}</button></td>
+                    <td class="center"><button type="button" onclick="ToCallApp.toggleStaffField('${escJsArg(s.id)}', 'secondCallOn')" class="tc-status-pill ${s.secondCallOn ? 'is-solid' : ''}" style="cursor:pointer;">${s.secondCallOn ? 'ON' : 'OFF'}</button></td>
                     <td class="tnum" style="font-size:11.5px;">${esc(s.callerNo || '-')}<br><span style="color:#666666;">${esc(s.deviceModel || '미등록')} · v${esc(cleanVersionText(s.appVersion, CFG.APK_VERSION))}</span></td>
                     <td class="center"><span class="tc-status-pill ${s.blocked ? 'is-danger' : (s.status === '통화중' ? 'is-solid' : '')}">${esc(s.blocked ? '차단' : (s.status || '오프라인'))}</span></td>
                     <td class="tnum" style="font-size:11.5px;">${esc(s.regDate || '-')}</td>
                     <td class="tnum" style="font-size:11.5px;">${esc(s.lastLoginAt || '-')}</td>
-                    <td class="center"><button type="button" onclick="ToCallApp.toggleStaffField('${esc(s.id)}', 'paidDbAllowed')" class="tc-status-pill ${s.paidDbAllowed ? 'is-solid' : ''}" style="cursor:pointer;">${s.paidDbAllowed ? 'ON' : 'OFF'}</button></td>
+                    <td class="center"><button type="button" onclick="ToCallApp.toggleStaffField('${escJsArg(s.id)}', 'paidDbAllowed')" class="tc-status-pill ${s.paidDbAllowed ? 'is-solid' : ''}" style="cursor:pointer;">${s.paidDbAllowed ? 'ON' : 'OFF'}</button></td>
                     <td class="center" style="white-space:nowrap;">
-                        <button type="button" onclick="ToCallApp.openStaffModal('${esc(s.id)}')" class="tc-btn tc-btn-outline tc-btn-xs">수정</button>
-                        <button type="button" onclick="ToCallApp.toggleStaffField('${esc(s.id)}', 'blocked')" class="tc-btn ${s.blocked ? 'tc-btn-secondary' : 'tc-btn-danger'} tc-btn-xs">${s.blocked ? '해제' : '차단'}</button>
+                        <button type="button" onclick="ToCallApp.openStaffModal('${escJsArg(s.id)}')" class="tc-btn tc-btn-outline tc-btn-xs">수정</button>
+                        <button type="button" onclick="ToCallApp.toggleStaffField('${escJsArg(s.id)}', 'blocked')" class="tc-btn ${s.blocked ? 'tc-btn-secondary' : 'tc-btn-danger'} tc-btn-xs">${s.blocked ? '해제' : '차단'}</button>
                     </td>
                 </tr>`).join('') : `<tr><td colspan="15" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody>
             </table></div>
@@ -1376,8 +1458,8 @@
                             <td class="num tnum">${fmtNum(c.dialedRows)}</td>
                             <td class="center"><span class="tc-status-pill ${c.status === '활성' ? 'is-solid' : ''}">${esc(c.status)}</span></td>
                             <td class="center" style="white-space:nowrap;">
-                                <button type="button" onclick="ToCallApp.openCustomerListModal('${esc(c.id)}')" class="tc-btn tc-btn-outline tc-btn-xs">고객 보기</button>
-                                <button type="button" onclick="ToCallApp.openCampaignModal('upload', '${esc(c.id)}')" class="tc-btn tc-btn-secondary tc-btn-xs">추가</button>
+                                <button type="button" onclick="ToCallApp.openCustomerListModal('${escJsArg(c.id)}')" class="tc-btn tc-btn-outline tc-btn-xs">고객 보기</button>
+                                <button type="button" onclick="ToCallApp.openCampaignModal('upload', '${escJsArg(c.id)}')" class="tc-btn tc-btn-secondary tc-btn-xs">추가</button>
                             </td>
                         </tr>`;
                     }).join('') : `<tr><td colspan="14" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody>
@@ -1481,9 +1563,9 @@
                         <td class="num tnum">${rej}</td>
                         <td class="center"><span class="tc-status-pill ${c.status === '활성' ? 'is-solid' : ''}">${esc(c.status)}</span></td>
                         <td class="center" style="white-space:nowrap;">
-                            <button type="button" onclick="ToCallApp.openCampaignModal('edit', '${esc(c.id)}')" class="tc-btn tc-btn-secondary tc-btn-xs">수정</button>
-                            <button type="button" onclick="ToCallApp.openCampaignModal('upload', '${esc(c.id)}')" class="tc-btn tc-btn-outline tc-btn-xs">DB 등록</button>
-                            <button type="button" onclick="ToCallApp.redialCampaign('${esc(c.id)}')" class="tc-btn tc-btn-xs">재통화</button>
+                            <button type="button" onclick="ToCallApp.openCampaignModal('edit', '${escJsArg(c.id)}')" class="tc-btn tc-btn-secondary tc-btn-xs">수정</button>
+                            <button type="button" onclick="ToCallApp.openCampaignModal('upload', '${escJsArg(c.id)}')" class="tc-btn tc-btn-outline tc-btn-xs">DB 등록</button>
+                            <button type="button" onclick="ToCallApp.redialCampaign('${escJsArg(c.id)}')" class="tc-btn tc-btn-xs">재통화</button>
                         </td>
                     </tr>`;
                 }).join('') : `<tr><td colspan="13" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody>
@@ -1582,6 +1664,19 @@
         ];
         const isCustom = currentNoticeKey === 'custom';
         const doc = BUILTIN_NOTICES[currentNoticeKey] || BUILTIN_NOTICES.apk;
+        const apkInfo = state.latestApk || {};
+        const apkVerTxt = `v${cleanVersionText(apkInfo.version || state.settings.appLatestVersion, CFG.APK_VERSION)}`;
+        const apkFileTxt = apkInfo.fileName || CFG.APK_FILENAME;
+        const apkSizeTxt = apkInfo.sizeBytes ? `${(Number(apkInfo.sizeBytes) / 1024).toFixed(1)} KB` : '확인 중';
+        const apkShaTxt = apkInfo.sha256 ? String(apkInfo.sha256) : '서버 무결성 해시 조회 대기';
+        const apkIntegrityBanner = currentNoticeKey === 'apk' ? `
+            <div id="tcApkIntegrityBox" style="margin-bottom:14px; padding:12px 14px; border:1px solid #E5E5E5; background:#FFFFFF; font-size:12px; line-height:1.6;">
+                <div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:4px;">
+                    <strong style="color:#111111;">배포 패키지 무결성 정보 (SHA-256)</strong>
+                    <span class="tnum" style="color:#555555;">${esc(apkFileTxt)} &middot; ${esc(apkVerTxt)} &middot; ${esc(apkSizeTxt)}</span>
+                </div>
+                <div class="tnum" style="font-family:monospace; font-size:11px; color:#444444; word-break:break-all;">SHA-256: <span id="tcApkSha256Value">${esc(apkShaTxt)}</span></div>
+            </div>` : '';
 
         return `
             ${pageHeaderHtml('notices', `
@@ -1599,8 +1694,8 @@
                         <td>${esc(n.author)}</td>
                         <td class="tnum">${esc(n.updatedAt || n.createdAt)}</td>
                         <td class="center" style="white-space:nowrap;">
-                            <button type="button" onclick="ToCallApp.openNoticeModal('${esc(n.id)}')" class="tc-btn tc-btn-outline tc-btn-xs">공지 수정</button>
-                            <button type="button" onclick="ToCallApp.deleteNotice('${esc(n.id)}')" class="tc-btn tc-btn-danger tc-btn-xs">삭제</button>
+                            <button type="button" onclick="ToCallApp.openNoticeModal('${escJsArg(n.id)}')" class="tc-btn tc-btn-outline tc-btn-xs">공지 수정</button>
+                            <button type="button" onclick="ToCallApp.deleteNotice('${escJsArg(n.id)}')" class="tc-btn tc-btn-danger tc-btn-xs">삭제</button>
                         </td>
                     </tr>`).join('') : `<tr><td colspan="5" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody>
                 </table></div>
@@ -1613,6 +1708,7 @@
                         </div>
                         <span class="tnum" style="font-size:11.5px; color:#666666;">최종 갱신: ${esc(doc.updatedAt)}</span>
                     </div>
+                    ${apkIntegrityBanner}
                     ${doc.body}
                 </div>
             `}`;
@@ -1669,6 +1765,20 @@
             const bytes = new Uint8Array(bin.length);
             for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
 
+            // 클라이언트 SHA-256 무결성 검증
+            const expectedSha = String(res.sha256 || '').trim().toLowerCase();
+            let verifiedShaLabel = '';
+            if (expectedSha) {
+                const actualSha = await computeSha256HexClient(bytes);
+                if (actualSha && actualSha !== expectedSha) {
+                    setApkDownloadUi('앱 설치 파일 내려받기 (.apk)', false, 'APK SHA-256 무결성 검증에 실패하여 다운로드를 차단했습니다.', true);
+                    return;
+                }
+                const shaEl = document.getElementById('tcApkSha256Value');
+                if (shaEl) shaEl.textContent = expectedSha;
+                verifiedShaLabel = ` · SHA-256 검증 통과 (${expectedSha.slice(0, 12)}...)`;
+            }
+
             const fileName = res.fileName || CFG.APK_FILENAME;
             const blob = new Blob([bytes], { type: res.mimeType || 'application/vnd.android.package-archive' });
             const objUrl = URL.createObjectURL(blob);
@@ -1685,7 +1795,7 @@
 
             const kb = (bytes.length / 1024).toFixed(1);
             const verTxt = `v${cleanVersionText(res.version, CFG.APK_VERSION)}`;
-            setApkDownloadUi('다운로드 완료', false, `다운로드 완료: ${fileName} (${verTxt} · ${kb} KB)`, false);
+            setApkDownloadUi('다운로드 완료', false, `다운로드 완료: ${fileName} (${verTxt} · ${kb} KB${verifiedShaLabel})`, false);
             setTimeout(() => {
                 if (!apkDownloadBusy) {
                     ['tcApkDownloadBtnTop', 'tcApkDownloadBtnBody'].forEach(id => {
@@ -1833,7 +1943,7 @@
                     <td class="num tnum">${r.sec10Cnt}건 / ${fmtNum(r.sec10Amt)}P</td>
                     <td class="num tnum">${r.cpaCnt}건 / ${fmtNum(r.cpaAmt)}P</td>
                     <td class="num tnum" style="font-weight:700;">${fmtNum(r.totalAmt)}P</td>
-                    <td class="center"><button type="button" onclick="ToCallApp.togglePaidDrill('${esc(r.branch)}')" class="tc-btn tc-btn-outline tc-btn-xs">세부 보기</button></td>
+                    <td class="center"><button type="button" onclick="ToCallApp.togglePaidDrill('${escJsArg(r.branch)}')" class="tc-btn tc-btn-outline tc-btn-xs">세부 보기</button></td>
                 </tr>`).join('') : `<tr><td colspan="6" class="center" style="padding:36px; color:#888888;">등록된 내역이 없습니다.</td></tr>`}</tbody>
             </table></div>
             ${ui.paidStats.drillBranch ? `
@@ -2099,7 +2209,9 @@
     function parseCampaignFile(file) {
         const prev = document.getElementById('cmpParsePreview');
         if (!file) { pendingUploadRows = null; if (prev) prev.textContent = ''; return; }
-        const ext = file.name.split('.').pop().toLowerCase();
+        const chk = validateSpreadsheetFile(file);
+        if (!chk.ok) { pendingUploadRows = null; alert(chk.message); return; }
+        const ext = chk.ext;
         const handleAoA = (aoa) => {
             const cleaned = [];
             for (let i = 1; i < aoa.length; i++) {
@@ -2285,11 +2397,18 @@
         document.querySelectorAll('.tc-nav-item').forEach(btn => btn.addEventListener('click', () => selectMenu(btn.getAttribute('data-menu'))));
         const mobBtn = document.getElementById('tcMobileMenuToggle');
         if (mobBtn) mobBtn.addEventListener('click', () => { const sb = document.getElementById('tcSidebar'); if (sb) sb.classList.toggle('is-open'); });
+        window.addEventListener('beforeunload', () => {
+            if (currentBlobUrl) { try { URL.revokeObjectURL(currentBlobUrl); } catch (_) {} currentBlobUrl = ''; }
+        });
 
         renderCurrent();
-        hydrateFromLiveGas();
+        fetchPublicAppLatest();
+        if (localStorage.getItem(KEY_TOKEN)) {
+            hydrateFromLiveGas();
+        } else {
+            openLoginGate();
+        }
         restartMonitorTimer();
-        if (!CFG.ALLOW_DATUM_SSO && !getToCallUser().authenticated) openLoginGate();
     }
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
@@ -2461,6 +2580,8 @@
         },
         importBlacklistFile: (file) => {
             if (!file) return;
+            const chk = validateSpreadsheetFile(file);
+            if (!chk.ok) { alert(chk.message); return; }
             const regBy = getToCallUser().name || '관리자';
             const addMany = (rows) => {
                 const addedItems = [];
@@ -2675,6 +2796,6 @@
         setDialerMode: (mode) => { if (dialer.phase === 'calling' || dialer.phase === 'after_call') { alert('통화 중에는 모드를 바꿀 수 없습니다.'); return; } clearDialerTimers(); dialer.mode = mode; dialer.statusText = mode === 'auto' ? '자동발신 모드' : '수동발신 모드'; renderCurrent(); },
         exportStatsExcel, exportRecordingsExcel, exportReceptionsExcel, exportBlacklistExcel,
         exportStaffExcel, exportOwnDbExcel, exportOwnFilesExcel, exportProgramPointsExcel,
-        exportPointsLedgerExcel, exportLoginLogsExcel
+        exportPointsLedgerExcel, exportLoginLogsExcel, sanitizeCsvCell
     };
 })(window);

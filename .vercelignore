@@ -1,0 +1,7 @@
+gas_backend/
+android_tocall_app/
+*.apk
+*.gs
+.env
+*.bak
+_safe_snapshots/

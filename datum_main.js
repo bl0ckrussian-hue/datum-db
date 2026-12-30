@@ -202,7 +202,7 @@ function renderMainLiveProducts(products) {
                 <td class="center">
                     ${isSoldOut
                         ? `<button type="button" disabled class="datum-btn datum-btn-xs">품절</button>`
-                        : `<button type="button" onclick="selectProductAndOpenOrder(decodeURIComponent('${encodedType}'))" class="datum-btn datum-btn-outline-dark datum-btn-xs">주문</button>`
+                        : `<button type="button" data-product="${safeType}" onclick="selectProductAndOpenOrder(this.getAttribute('data-product'))" class="datum-btn datum-btn-outline-dark datum-btn-xs">주문</button>`
                     }
                 </td>
             </tr>
@@ -476,6 +476,7 @@ async function confirmDatumOrderFinal() {
     confirmBtn.innerText = "주문확정 처리 중...";
 
     const sessionId = localStorage.getItem('datum_session_id') || "";
+    const sessionToken = localStorage.getItem('datum_session_token') || "";
 
     try {
         const res = await fetch(GAS_WEBAPP_URL, {
@@ -484,6 +485,7 @@ async function confirmDatumOrderFinal() {
                 action: "submitDbOrder",
                 userId: currentUser.userId || "",
                 sessionId: sessionId,
+                sessionToken: sessionToken,
                 agentName: pendingOrderData.agentName,
                 phone: pendingOrderData.phone,
                 depositorName: pendingOrderData.depositorName,
@@ -496,6 +498,13 @@ async function confirmDatumOrderFinal() {
             })
         });
         const result = await res.json();
+        if (result && result.sessionExpired) {
+            alert(result.message || "로그인 세션이 만료되었습니다. 다시 로그인해 주세요.");
+            closeModal('regionAllocModal');
+            logoutUser(true);
+            openModal('loginModal');
+            return;
+        }
         if (result && result.success === false) {
             alert(result.message || "주문 검증에 실패했습니다.");
             return;
@@ -532,7 +541,7 @@ function openDbAssign() {
     } else if (currentUser.status !== '승인') {
         alert('관리자 승인 대기 중입니다.');
     } else {
-        localStorage.setItem('rion_logged_user', currentUser.name);
+        localStorage.setItem('datum_logged_user', currentUser.name);
         localStorage.setItem('datum_logged_id', currentUser.userId);
         window.open('db_assign.html', 'datumDbWindow');
     }
@@ -541,10 +550,12 @@ function openDbAssign() {
 async function loadMyQuotaSummary() {
     if (!currentUser.isLoggedIn) return;
     const sessionId = localStorage.getItem('datum_session_id') || "";
+    const sessionToken = localStorage.getItem('datum_session_token') || "";
     try {
-        const url = `${GAS_WEBAPP_URL}?mode=myQuotaSummary&agent=${encodeURIComponent(currentUser.name)}&userId=${encodeURIComponent(currentUser.userId)}&sessionId=${encodeURIComponent(sessionId)}`;
+        const url = `${GAS_WEBAPP_URL}?mode=myQuotaSummary&agent=${encodeURIComponent(currentUser.name)}&userId=${encodeURIComponent(currentUser.userId)}&sessionId=${encodeURIComponent(sessionId)}&sessionToken=${encodeURIComponent(sessionToken)}`;
         const res = await fetch(url);
         const data = await res.json();
+        if (data && data.sessionExpired) { logoutUser(true); return; }
         if (!data || data.success === false) return;
 
         const closingY = Number(data.closingQtyY || 0);
@@ -575,9 +586,11 @@ async function loadMyQuotaSummary() {
 async function loadMyOrders() {
     if (!currentUser.isLoggedIn) return;
     const sessionId = localStorage.getItem('datum_session_id') || "";
+    const sessionToken = localStorage.getItem('datum_session_token') || "";
     try {
-        const res = await fetch(`${GAS_WEBAPP_URL}?mode=orderHistory&agent=${encodeURIComponent(currentUser.name)}&userId=${encodeURIComponent(currentUser.userId)}&sessionId=${encodeURIComponent(sessionId)}`);
+        const res = await fetch(`${GAS_WEBAPP_URL}?mode=orderHistory&agent=${encodeURIComponent(currentUser.name)}&userId=${encodeURIComponent(currentUser.userId)}&sessionId=${encodeURIComponent(sessionId)}&sessionToken=${encodeURIComponent(sessionToken)}`);
         const list = await res.json();
+        if (list && list.sessionExpired) { logoutUser(true); return; }
         const tbody = document.getElementById('myOrderTableBody');
         if (!tbody) return;
 
@@ -618,7 +631,7 @@ function applyLoggedInState(userObj) {
         branch: userObj.branch || '',
         status: userObj.status
     };
-    localStorage.setItem('rion_logged_user', userObj.name);
+    localStorage.setItem('datum_logged_user', userObj.name);
     localStorage.setItem('datum_logged_id', userObj.userId);
     localStorage.setItem('datum_user_profile', JSON.stringify(currentUser));
 
@@ -666,6 +679,8 @@ async function submitLogin(forceLogin = false) {
         const data = await res.json();
         if (data.success) {
             if (data.sessionId) localStorage.setItem('datum_session_id', data.sessionId);
+            if (data.sessionToken) localStorage.setItem('datum_session_token', data.sessionToken);
+            else localStorage.removeItem('datum_session_token');
             localStorage.setItem('datum_last_activity', Date.now().toString());
             applyLoggedInState(data);
             closeModal('loginModal');
@@ -679,7 +694,7 @@ async function submitLogin(forceLogin = false) {
                 submitLogin(true);
             }
         } else {
-            alert(data.message);
+            alert(data.message || "로그인에 실패했습니다.");
         }
     } catch (e) {
         alert("로그인 통신 오류가 발생했습니다.");
@@ -802,10 +817,12 @@ async function submitUpdateProfile() {
         return;
     }
     const sessionId = localStorage.getItem('datum_session_id') || "";
+    const sessionToken = localStorage.getItem('datum_session_token') || "";
     const payload = {
         action: "updateProfile",
         userId: currentUser.userId,
         sessionId: sessionId,
+        sessionToken: sessionToken,
         position: document.getElementById('editPosition').value.trim(),
         company: document.getElementById('editCompany').value.trim(),
         branch: document.getElementById('editBranch').value.trim(),
@@ -821,11 +838,17 @@ async function submitUpdateProfile() {
             body: JSON.stringify(payload)
         });
         const data = await res.json();
+        if (data && data.sessionExpired) {
+            alert(data.message || "로그인 세션이 만료되었습니다. 다시 로그인해 주세요.");
+            closeModal('memberInfoModal');
+            logoutUser(true);
+            return;
+        }
         if (cleanBirth) {
             fetch(GAS_WEBAPP_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({ action: "updateMyBirthdate", userId: currentUser.userId, sessionId: sessionId, birthdate: cleanBirth })
+                body: JSON.stringify({ action: "updateMyBirthdate", userId: currentUser.userId, sessionId: sessionId, sessionToken: sessionToken, birthdate: cleanBirth })
             }).catch(() => {});
             currentUser.birthdate = cleanBirth;
             localStorage.setItem('datum_user_profile', JSON.stringify(currentUser));
@@ -838,19 +861,22 @@ async function submitUpdateProfile() {
 }
 
 function logoutUser(silent = false) {
-    if (currentUser && currentUser.userId) {
+    const sid = localStorage.getItem('datum_session_id') || '';
+    const stk = localStorage.getItem('datum_session_token') || '';
+    if (currentUser && currentUser.userId && sid) {
         fetch(USER_DB_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ action: "logout", userId: currentUser.userId })
+            body: JSON.stringify({ action: "logout", userId: currentUser.userId, sessionId: sid, sessionToken: stk })
         }).catch(() => {});
     }
     if (sessionCheckTimer) clearInterval(sessionCheckTimer);
     currentUser = { isLoggedIn: false, userId: '', name: '', position: '', phone: '', email: '', company: '', branch: '', status: '' };
-    localStorage.removeItem('rion_logged_user');
+    localStorage.removeItem('datum_logged_user');
     localStorage.removeItem('datum_logged_id');
     localStorage.removeItem('datum_user_profile');
     localStorage.removeItem('datum_session_id');
+    localStorage.removeItem('datum_session_token');
     localStorage.removeItem('datum_last_activity');
     document.getElementById('orderAgentName').value = '';
     document.getElementById('orderAgentPhone').value = '';
@@ -868,17 +894,18 @@ function startSessionCheck() {
     sessionCheckTimer = setInterval(async () => {
         if (!currentUser.isLoggedIn) return;
         const currentSession = localStorage.getItem('datum_session_id');
+        const currentToken = localStorage.getItem('datum_session_token') || '';
         if (!currentSession) return;
         try {
             const res = await fetch(USER_DB_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({ action: "checkSession", userId: currentUser.userId, sessionId: currentSession })
+                body: JSON.stringify({ action: "checkSession", userId: currentUser.userId, sessionId: currentSession, sessionToken: currentToken })
             });
             const data = await res.json();
             if (data.sessionExpired) {
                 clearInterval(sessionCheckTimer);
-                alert("다른 기기에서 로그인이 발생하여 자동으로 로그아웃 되었습니다.");
+                alert("다른 기기에서 로그인이 발생하거나 세션이 만료되어 자동으로 로그아웃 되었습니다.");
                 logoutUser(true);
             }
         } catch (e) {}

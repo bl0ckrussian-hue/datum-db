@@ -5,7 +5,7 @@
  * ============================================================================ */
 
 const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbxM8jHtjpXz91t6X-l54CNSoPKAVMuvpoqb3_V5V71X3r7Cx8Ah3OVvyW_fWpCc3T62vg/exec";
-const currentAgent = localStorage.getItem('rion_logged_user');
+const currentAgent = localStorage.getItem('datum_logged_user');
 const currentUserId = localStorage.getItem('datum_logged_id') || '';
 
 let modifiedRows = new Set();
@@ -66,10 +66,33 @@ function openPolicyModal(docType) {
 }
 
 function syncDatumActivity() {
-    if (localStorage.getItem('datum_logged_id') || localStorage.getItem('rion_logged_user')) {
+    if (localStorage.getItem('datum_logged_id') || localStorage.getItem('datum_logged_user')) {
         localStorage.setItem('datum_last_activity', Date.now().toString());
     }
 }
+
+function revokeAllAudioBlobs() {
+    activeAudioBlobUrls.forEach(url => {
+        try { URL.revokeObjectURL(url); } catch (_) {}
+    });
+    activeAudioBlobUrls.clear();
+}
+
+function validateAssignUploadFile(file, allowedExts, maxMb) {
+    if (!file || !file.name) return { ok: false, message: "파일을 선택해 주세요." };
+    const blocked = ['html', 'htm', 'svg', 'js', 'mjs', 'exe', 'bat', 'cmd', 'sh', 'php', 'jsp', 'asp'];
+    const segs = String(file.name).toLowerCase().split('.');
+    if (segs.length < 2) return { ok: false, message: "파일 확장자가 없습니다." };
+    for (let i = 1; i < segs.length; i++) {
+        if (blocked.includes(segs[i])) return { ok: false, message: `보안상 업로드가 차단된 파일 형식(.${segs[i]})입니다.` };
+    }
+    const ext = segs[segs.length - 1];
+    if (!allowedExts.includes(ext)) return { ok: false, message: `허용된 파일 형식(${allowedExts.join(', ')})만 업로드할 수 있습니다.` };
+    if (file.size > (maxMb || 15) * 1024 * 1024) return { ok: false, message: `파일 용량은 ${maxMb || 15}MB 이하만 가능합니다.` };
+    return { ok: true };
+}
+
+window.addEventListener('beforeunload', revokeAllAudioBlobs);
 
 // ============================================================================
 // 1. 보안 뷰어 엔진
@@ -165,7 +188,7 @@ const _datumAdminExportCore = Object.freeze((() => {
         if (!_serverVerifiedAdmin) return false;
         const liveUid = String(localStorage.getItem('datum_logged_id') || currentUserId || '').trim();
         const liveSid = String(localStorage.getItem('datum_session_id') || '').trim();
-        const liveAgent = String(localStorage.getItem('rion_logged_user') || currentAgent || '').trim();
+        const liveAgent = String(localStorage.getItem('datum_logged_user') || currentAgent || '').trim();
         if (!liveAgent) return false;
         if (liveUid !== _verifiedUserId || liveSid !== _verifiedSessionId) return false;
         return Boolean(isAdminUser === true && teamContext && teamContext.isAdmin === true);
@@ -175,13 +198,18 @@ const _datumAdminExportCore = Object.freeze((() => {
         return isVerifiedAdmin() && activeTab === 'admin';
     }
 
+    function sanitizeCsvCell(v) {
+        const s = String(v == null ? '' : v);
+        const neutralized = /^[=+\-@\t\r]/.test(s) ? ("'" + s) : s;
+        return `"${neutralized.replace(/"/g, '""')}"`;
+    }
+
     function downloadAdminCsv(filePrefix, headers, rows) {
         if (!canExportNow()) {
             console.warn('[DATUM 보안] 본사 최고관리자 어드민 탭 전용 기능입니다. 엑셀 다운로드가 차단되었습니다.');
             return false;
         }
-        const cell = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
-        const lines = [headers.map(cell).join(',')].concat((rows || []).map(r => r.map(cell).join(',')));
+        const lines = [headers.map(sanitizeCsvCell).join(',')].concat((rows || []).map(r => r.map(sanitizeCsvCell).join(',')));
         const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -197,7 +225,7 @@ const _datumAdminExportCore = Object.freeze((() => {
         return true;
     }
 
-    return { fetchAssignedPayload, isVerifiedAdmin, canExportNow, downloadAdminCsv };
+    return { fetchAssignedPayload, isVerifiedAdmin, canExportNow, sanitizeCsvCell, downloadAdminCsv };
 })());
 
 function downloadUtf8Csv(filePrefix, headers, rows) {
@@ -208,7 +236,8 @@ function getSessionPayload(extra) {
     return Object.assign({
         userId: currentUserId,
         agentName: currentAgent || '',
-        sessionId: localStorage.getItem('datum_session_id') || ''
+        sessionId: localStorage.getItem('datum_session_id') || '',
+        sessionToken: localStorage.getItem('datum_session_token') || ''
     }, extra || {});
 }
 
@@ -218,7 +247,12 @@ async function postGas(payload) {
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(getSessionPayload(payload))
     });
-    return res.json();
+    const data = await res.json();
+    if (data && data.sessionExpired) {
+        alert(data.message || "로그인 세션이 만료되었습니다. 메인 홈페이지에서 다시 로그인해 주세요.");
+        window.location.href = 'index.html';
+    }
+    return data;
 }
 
 function isLeaderView() {
@@ -317,10 +351,16 @@ async function playAudioStream(fileId, keyId, pfx = 'm_') {
     btn.innerText = "비공개 녹취 스트리밍 준비 중...";
 
     const sessionId = localStorage.getItem('datum_session_id') || '';
-    const streamUrl = `${GAS_WEBAPP_URL}?mode=getAudio&fileId=${encodeURIComponent(fileId)}&agent=${encodeURIComponent(currentAgent || '')}&userId=${encodeURIComponent(currentUserId)}&sessionId=${encodeURIComponent(sessionId)}`;
+    const sessionToken = localStorage.getItem('datum_session_token') || '';
+    const streamUrl = `${GAS_WEBAPP_URL}?mode=getAudio&fileId=${encodeURIComponent(fileId)}&agent=${encodeURIComponent(currentAgent || '')}&userId=${encodeURIComponent(currentUserId)}&sessionId=${encodeURIComponent(sessionId)}&sessionToken=${encodeURIComponent(sessionToken)}`;
     try {
         const res = await fetch(streamUrl);
         const data = await res.json();
+        if (data && data.sessionExpired) {
+            alert(data.message || "로그인 세션이 만료되었습니다. 메인 홈페이지에서 다시 로그인해 주세요.");
+            window.location.href = 'index.html';
+            return;
+        }
         if (data.success && data.base64) {
             const blobKey = `${pfx}${keyId}`;
             if (activeAudioBlobUrls.has(blobKey)) {
@@ -347,7 +387,7 @@ async function playAudioStream(fileId, keyId, pfx = 'm_') {
                         </div>
                     </div>
                 </div>
-                <audio id="${pfx}audio_el_${keyId}" playsinline controlsList="nodownload" style="display:none;"><source src="${audioBlobUrl}" type="${mime}"></audio>`;
+                <audio id="${pfx}audio_el_${keyId}" playsinline controlsList="nodownload noplaybackrate" disablePictureInPicture oncontextmenu="return false" style="display:none;"><source src="${audioBlobUrl}" type="${escHtml(mime)}"></audio>`;
 
             const audioEl = document.getElementById(`${pfx}audio_el_${keyId}`);
             const toggleBtn = document.getElementById(`${pfx}audio_toggle_${keyId}`);
@@ -387,9 +427,11 @@ async function playAudioStream(fileId, keyId, pfx = 'm_') {
 async function loadAssignedDBs() {
     modifiedRows.clear();
     selectedRowIdxs.clear();
+    revokeAllAudioBlobs();
     const sessionId = localStorage.getItem('datum_session_id') || '';
+    const sessionToken = localStorage.getItem('datum_session_token') || '';
     try {
-        const url = `${GAS_WEBAPP_URL}?includeMeta=1&agent=${encodeURIComponent(currentAgent || '')}&userId=${encodeURIComponent(currentUserId)}&sessionId=${encodeURIComponent(sessionId)}`;
+        const url = `${GAS_WEBAPP_URL}?includeMeta=1&agent=${encodeURIComponent(currentAgent || '')}&userId=${encodeURIComponent(currentUserId)}&sessionId=${encodeURIComponent(sessionId)}&sessionToken=${encodeURIComponent(sessionToken)}`;
         const data = await _datumAdminExportCore.fetchAssignedPayload(url, currentUserId, sessionId);
         if (data && data.sessionExpired) {
             alert("로그인 세션이 만료되었습니다. 메인 홈페이지에서 다시 로그인해 주세요.");
@@ -630,7 +672,7 @@ function renderLeaderMatrix(baseList) {
             </thead>
             <tbody>
                 ${rows.map(r => `
-                    <tr class="assign-matrix-row-click ${activeMemFilter === r.id ? 'is-selected' : ''}" onclick="filterByMatrixMember('${escHtml(r.id)}')">
+                    <tr class="assign-matrix-row-click ${activeMemFilter === r.id ? 'is-selected' : ''}" data-mem-id="${escHtml(r.id)}" onclick="filterByMatrixMember(this.getAttribute('data-mem-id'))">
                         <td style="font-weight:600;">${escHtml(r.label)}</td>
                         ${activeProds.map(p => `<td class="num tnum">${fmtNum(r.byProd[p])}</td>`).join('')}
                         <td class="num tnum" style="font-weight:700;">${fmtNum(r.total)}건</td>
@@ -1014,7 +1056,7 @@ function renderTeamManagePanel() {
                     </p>
                     <p style="margin:6px 0 0; font-size:12px; color:#666666;">소속팀원 계정은 본인에게 배정된 고객 DB만 안전하게 분리 열람할 수 있습니다.</p>
                 </div>
-                <button type="button" onclick="removeTeamMember('${escHtml(tc.userId)}', '${escHtml(tc.name)}', true)" class="datum-btn datum-btn-danger datum-btn-xs">소속 해제 (팀 탈퇴)</button>
+                <button type="button" data-uid="${escHtml(tc.userId)}" data-name="${escHtml(tc.name)}" onclick="removeTeamMember(this.getAttribute('data-uid'), this.getAttribute('data-name'), true)" class="datum-btn datum-btn-danger datum-btn-xs">소속 해제 (팀 탈퇴)</button>
             </div>
         </div>` : '';
 
@@ -1065,7 +1107,7 @@ function renderTeamManagePanel() {
                             <td class="center tnum">${escHtml(m.phoneLast4 || '-')}</td>
                             <td class="num tnum" style="font-weight:700;">${fmtNum(cnt)}건</td>
                             <td class="tnum" style="font-size:12px; color:#666666;">${escHtml(m.linkedAt || '-')}</td>
-                            <td class="center"><button type="button" onclick="removeTeamMember('${escHtml(m.userId)}', '${escHtml(m.name)}', false)" class="datum-btn datum-btn-danger datum-btn-xs">소속 해제</button></td>
+                            <td class="center"><button type="button" data-uid="${escHtml(m.userId)}" data-name="${escHtml(m.name)}" onclick="removeTeamMember(this.getAttribute('data-uid'), this.getAttribute('data-name'), false)" class="datum-btn datum-btn-danger datum-btn-xs">소속 해제</button></td>
                         </tr>`;
                     }).join('') : `<tr><td colspan="7" class="center" style="padding:32px; color:#888888;">등록된 산하 팀원이 없습니다.</td></tr>`}</tbody>
                 </table>
@@ -1163,7 +1205,8 @@ async function loadAdminPanelData() {
     container.innerHTML = `<div class="datum-panel-surface" style="text-align:center; padding:40px; color:#888888;">어드민 녹취 매칭 및 회수요청 데이터를 불러오는 중입니다...</div>`;
 
     const sessionId = localStorage.getItem('datum_session_id') || '';
-    const qs = `agent=${encodeURIComponent(currentAgent || '')}&userId=${encodeURIComponent(currentUserId)}&sessionId=${encodeURIComponent(sessionId)}`;
+    const sessionToken = localStorage.getItem('datum_session_token') || '';
+    const qs = `agent=${encodeURIComponent(currentAgent || '')}&userId=${encodeURIComponent(currentUserId)}&sessionId=${encodeURIComponent(sessionId)}&sessionToken=${encodeURIComponent(sessionToken)}`;
     try {
         const [rRec, rAs] = await Promise.all([
             fetch(`${GAS_WEBAPP_URL}?mode=getRecordingsList&${qs}`).then(r => r.json()),
@@ -1241,7 +1284,7 @@ function renderAdminPanel() {
                         <td class="tnum" style="font-size:12px; color:#666666;">${escHtml(r.updatedAt)}</td>
                         <td class="center"><span class="datum-tag ${r.dbLinked === 'Y' ? 'datum-tag-dark' : 'datum-tag-danger'}">${escHtml(r.dbLinked)}</span></td>
                         <td>${r.dbLinked === 'Y' ? `<strong>${escHtml(r.customerName)}</strong> (${escHtml(r.phone)}) · ${escHtml(r.agentName)}` : '<span style="color:#888888;">미연결</span>'}</td>
-                        <td>${r.dbLinked === 'N' ? `<div style="display:flex; gap:6px; align-items:center;"><select id="manualDbSel_${i}" class="datum-select" style="min-height:34px; font-size:12px; width:240px;">${dbOptHtml}</select><button type="button" onclick="saveManualRecordingMatch('${escHtml(r.fileId)}', ${i})" class="datum-btn datum-btn-outline-dark datum-btn-xs">매칭 저장</button></div>` : '<span style="font-size:12px; color:#666666;">연결 완료</span>'}</td>
+                        <td>${r.dbLinked === 'N' ? `<div style="display:flex; gap:6px; align-items:center;"><select id="manualDbSel_${i}" class="datum-select" style="min-height:34px; font-size:12px; width:240px;">${dbOptHtml}</select><button type="button" data-file-id="${escHtml(r.fileId)}" onclick="saveManualRecordingMatch(this.getAttribute('data-file-id'), ${i})" class="datum-btn datum-btn-outline-dark datum-btn-xs">매칭 저장</button></div>` : '<span style="font-size:12px; color:#666666;">연결 완료</span>'}</td>
                     </tr>`).join('') : `<tr><td colspan="5" class="center" style="padding:32px; color:#888888;">표시할 녹취 파일이 없습니다.</td></tr>`}</tbody>
                 </table>
             </div>
@@ -1281,6 +1324,8 @@ async function uploadAndAutoMatchAudios() {
         const filesPayload = [];
         for (let i = 0; i < inp.files.length; i++) {
             const f = inp.files[i];
+            const chk = validateAssignUploadFile(f, ['m4a', 'mp3', 'wav'], 20);
+            if (!chk.ok) { alert(`[${f.name}] ${chk.message}`); return; }
             filesPayload.push({ fileName: f.name, mimeType: f.type || 'audio/mp4', base64: await fileToBase64(f) });
         }
         const res = await postGas({ action: "uploadAndMatchRecordings", files: filesPayload });
@@ -1370,6 +1415,8 @@ async function submitSingleAsFromModal() {
         let fileBase64 = "", fileName = "", mimeType = "";
         if (fileInput && fileInput.files && fileInput.files.length > 0) {
             const f = fileInput.files[0];
+            const chk = validateAssignUploadFile(f, ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'm4a', 'mp3', 'wav'], 15);
+            if (!chk.ok) { alert(chk.message); return; }
             fileName = f.name; mimeType = f.type; fileBase64 = await fileToBase64(f);
         }
         await postGas({
@@ -1415,6 +1462,8 @@ async function saveAllChanges() {
         let fileBase64 = "", fileName = "", mimeType = "";
         if (fileInput && fileInput.files && fileInput.files.length > 0) {
             const f = fileInput.files[0];
+            const chk = validateAssignUploadFile(f, ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'm4a', 'mp3', 'wav'], 15);
+            if (!chk.ok) { alert(`[${f.name}] ${chk.message}`); continue; }
             fileName = f.name; mimeType = f.type; fileBase64 = await fileToBase64(f);
         }
         try {

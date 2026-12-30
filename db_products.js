@@ -92,6 +92,20 @@ function switchPrdTab(tab) {
     }
 }
 
+function validateClientUploadFile(file, allowedExts, maxMb) {
+    if (!file || !file.name) return { ok: false, message: "파일을 선택해 주세요." };
+    const blocked = ['html', 'htm', 'svg', 'js', 'mjs', 'exe', 'bat', 'cmd', 'sh', 'php', 'jsp', 'asp'];
+    const segs = String(file.name).toLowerCase().split('.');
+    if (segs.length < 2) return { ok: false, message: "파일 확장자가 없습니다." };
+    for (let i = 1; i < segs.length; i++) {
+        if (blocked.includes(segs[i])) return { ok: false, message: `보안상 업로드가 차단된 파일 형식(.${segs[i]})입니다.` };
+    }
+    const ext = segs[segs.length - 1];
+    if (!allowedExts.includes(ext)) return { ok: false, message: `허용된 파일 형식(${allowedExts.join(', ')})만 업로드할 수 있습니다.` };
+    if (file.size > (maxMb || 10) * 1024 * 1024) return { ok: false, message: `각 첨부파일 용량은 ${maxMb || 10}MB 이하로 업로드해 주세요.` };
+    return { ok: true };
+}
+
 function openDbAssignFromProducts() {
     if (!loggedUser) {
         alert("메인 홈페이지에서 로그인 후 이용해 주세요.");
@@ -102,7 +116,7 @@ function openDbAssignFromProducts() {
         alert("관리자 승인 대기 중입니다.");
         return;
     }
-    localStorage.setItem('rion_logged_user', loggedUser.name);
+    localStorage.setItem('datum_logged_user', loggedUser.name);
     window.open('db_assign.html', 'datumDbWindow');
 }
 
@@ -193,7 +207,7 @@ function renderShowcaseGrid() {
                         <span class="datum-price" style="font-size:20px; font-weight:600; color:#111111;">${Number(prd.price || 0).toLocaleString()}원</span>
                     </div>
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                        <button type="button" onclick="openPrdDetail('${safeId}')" class="datum-btn datum-btn-secondary datum-btn-sm">상세명세 · A/S</button>
+                        <button type="button" data-prd-id="${safeId}" onclick="openPrdDetail(this.getAttribute('data-prd-id'))" class="datum-btn datum-btn-secondary datum-btn-sm">상세명세 · A/S</button>
                         ${isSoldOut
                             ? `<button type="button" disabled class="datum-btn datum-btn-sm">일시품절</button>`
                             : `<a href="index.html?view=order&product=${encodeURIComponent(prd.dbType || '')}" class="datum-btn datum-btn-sm">주문신청 &rarr;</a>`
@@ -241,7 +255,12 @@ async function checkMyMarketerStatus() {
         const res = await fetch(USER_DB_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ action: "getMarketerStatus", userId: loggedUser.userId })
+            body: JSON.stringify({
+                action: "getMarketerStatus",
+                userId: loggedUser.userId,
+                sessionId: localStorage.getItem('datum_session_id') || "",
+                sessionToken: localStorage.getItem('datum_session_token') || ""
+            })
         });
         const data = await res.json();
         if (data.success) {
@@ -307,10 +326,11 @@ async function submitMarketerVerification(e) {
 
     const bizFile = bizFileEl.files[0];
     const consentFile = consentFileEl.files[0];
-    if (bizFile.size > 10 * 1024 * 1024 || consentFile.size > 10 * 1024 * 1024) {
-        alert("각 첨부파일 용량은 10MB 이하로 업로드해 주세요.");
-        return;
-    }
+    const allowedDocExts = ['pdf', 'jpg', 'jpeg', 'png', 'webp'];
+    const chkBiz = validateClientUploadFile(bizFile, allowedDocExts, 10);
+    if (!chkBiz.ok) { alert("[사업자등록증] " + chkBiz.message); return; }
+    const chkCon = validateClientUploadFile(consentFile, allowedDocExts, 10);
+    if (!chkCon.ok) { alert("[제3자동의 증빙] " + chkCon.message); return; }
 
     const btn = document.getElementById('mktApplyBtn');
     btn.disabled = true;
@@ -327,6 +347,7 @@ async function submitMarketerVerification(e) {
                 action: "applyMarketer",
                 userId: loggedUser.userId,
                 sessionId: localStorage.getItem('datum_session_id') || "",
+                sessionToken: localStorage.getItem('datum_session_token') || "",
                 name: loggedUser.name,
                 phone: loggedUser.phone || "",
                 email: loggedUser.email || "",
@@ -403,6 +424,7 @@ async function submitNewProduct(e) {
                 action: "registerProduct",
                 userId: loggedUser.userId,
                 sessionId: localStorage.getItem('datum_session_id') || "",
+                sessionToken: localStorage.getItem('datum_session_token') || "",
                 category: document.getElementById('newPrdCategory').value,
                 dbType: document.getElementById('newPrdName').value.trim(),
                 price: Number(document.getElementById('newPrdPrice').value),
@@ -435,10 +457,12 @@ async function loadMyRegisteredProducts() {
     if (!listEl) return;
 
     try {
-        const res = await fetch(`${GAS_WEBAPP_URL}?mode=getProducts&all=true&marketerId=${encodeURIComponent(loggedUser.userId)}`);
+        const sid = localStorage.getItem('datum_session_id') || "";
+        const stk = localStorage.getItem('datum_session_token') || "";
+        const res = await fetch(`${GAS_WEBAPP_URL}?mode=getProducts&all=true&marketerId=${encodeURIComponent(loggedUser.userId)}&userId=${encodeURIComponent(loggedUser.userId)}&sessionId=${encodeURIComponent(sid)}&sessionToken=${encodeURIComponent(stk)}`);
         const myPrds = await res.json();
 
-        if (!myPrds || myPrds.length === 0) {
+        if (!Array.isArray(myPrds) || myPrds.length === 0) {
             listEl.innerHTML = `<div class="datum-panel-surface" style="text-align:center; color:#888888; font-size:12.5px;">등록된 내 DB상품이 없습니다. 위 양식에서 첫 상품을 등록해 보세요.</div>`;
             return;
         }
@@ -453,8 +477,8 @@ async function loadMyRegisteredProducts() {
                             ${renderSaleStatusTag(p.saleStatus)}
                         </div>
                         <div style="display:flex; align-items:center; gap:8px;">
-                            <button type="button" onclick="saveProductUpdate('${safeId}', ${idx})" class="datum-btn datum-btn-xs">설정 저장</button>
-                            <button type="button" onclick="deleteMyProduct('${safeId}')" class="datum-btn datum-btn-danger-outline datum-btn-xs">삭제</button>
+                            <button type="button" data-prd-id="${safeId}" onclick="saveProductUpdate(this.getAttribute('data-prd-id'), ${idx})" class="datum-btn datum-btn-xs">설정 저장</button>
+                            <button type="button" data-prd-id="${safeId}" onclick="deleteMyProduct(this.getAttribute('data-prd-id'))" class="datum-btn datum-btn-danger-outline datum-btn-xs">삭제</button>
                         </div>
                     </div>
 
@@ -507,6 +531,7 @@ async function saveProductUpdate(productId, idx) {
                 action: "updateProduct",
                 userId: loggedUser.userId,
                 sessionId: localStorage.getItem('datum_session_id') || "",
+                sessionToken: localStorage.getItem('datum_session_token') || "",
                 productId: productId,
                 category: document.getElementById(`upd_cat_${idx}`).value,
                 dbType: document.getElementById(`upd_name_${idx}`).value.trim(),
@@ -536,6 +561,7 @@ async function deleteMyProduct(productId) {
                 action: "deleteProduct",
                 userId: loggedUser.userId,
                 sessionId: localStorage.getItem('datum_session_id') || "",
+                sessionToken: localStorage.getItem('datum_session_token') || "",
                 productId: productId
             })
         });
@@ -553,8 +579,9 @@ async function loadMarketerSalesSummary() {
     const tbody = document.getElementById('marketerSalesSummaryBody');
     if (!tbody) return;
     const sessionId = localStorage.getItem('datum_session_id') || "";
+    const sessionToken = localStorage.getItem('datum_session_token') || "";
     try {
-        const res = await fetch(`${GAS_WEBAPP_URL}?mode=marketerSalesSummary&userId=${encodeURIComponent(loggedUser.userId)}&sessionId=${encodeURIComponent(sessionId)}`);
+        const res = await fetch(`${GAS_WEBAPP_URL}?mode=marketerSalesSummary&userId=${encodeURIComponent(loggedUser.userId)}&sessionId=${encodeURIComponent(sessionId)}&sessionToken=${encodeURIComponent(sessionToken)}`);
         const data = await res.json();
         const rows = Array.isArray(data) ? data : (Array.isArray(data && data.items) ? data.items : []);
         if (rows.length === 0) {
