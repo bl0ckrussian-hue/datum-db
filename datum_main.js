@@ -610,6 +610,10 @@ function applyLoggedInState(userObj) {
         position: userObj.position || '',
         phone: userObj.phone || '',
         email: userObj.email || '',
+        birthdate: userObj.birthdate || '',
+        memberType: userObj.memberType || '개인',
+        leaderId: userObj.leaderId || '',
+        teamName: userObj.teamName || '',
         company: userObj.company || '',
         branch: userObj.branch || '',
         status: userObj.status
@@ -636,6 +640,8 @@ function applyLoggedInState(userObj) {
     document.getElementById('editCompany').value = userObj.company || '';
     document.getElementById('editBranch').value = userObj.branch || '';
     document.getElementById('editPhone').value = userObj.phone || '';
+    const birthEditEl = document.getElementById('editBirthdate');
+    if (birthEditEl) birthEditEl.value = userObj.birthdate || '';
     document.getElementById('editEmail').value = userObj.email || '';
 }
 
@@ -758,6 +764,7 @@ async function submitSignup() {
         branch: document.getElementById('regBranch').value.trim(),
         password: document.getElementById('regPassword').value.trim(),
         phone: document.getElementById('regPhone').value.trim(),
+        birthdate: (document.getElementById('regBirthdate')?.value || '').replace(/[^0-9]/g, ''),
         email: document.getElementById('regEmail').value.trim(),
         termsAgreed: true,
         pledgeAgreed: true,
@@ -789,15 +796,22 @@ async function submitSignup() {
 }
 
 async function submitUpdateProfile() {
+    const cleanBirth = (document.getElementById('editBirthdate')?.value || '').replace(/[^0-9]/g, '');
+    if (cleanBirth && cleanBirth.length !== 6 && cleanBirth.length !== 8) {
+        alert("생년월일은 8자리(YYYYMMDD) 또는 6자리(YYMMDD) 숫자로 입력해 주세요.");
+        return;
+    }
+    const sessionId = localStorage.getItem('datum_session_id') || "";
     const payload = {
         action: "updateProfile",
         userId: currentUser.userId,
-        sessionId: localStorage.getItem('datum_session_id') || "",
+        sessionId: sessionId,
         position: document.getElementById('editPosition').value.trim(),
         company: document.getElementById('editCompany').value.trim(),
         branch: document.getElementById('editBranch').value.trim(),
         password: document.getElementById('editPassword').value.trim(),
         phone: document.getElementById('editPhone').value.trim(),
+        birthdate: cleanBirth,
         email: document.getElementById('editEmail').value.trim()
     };
     try {
@@ -807,6 +821,15 @@ async function submitUpdateProfile() {
             body: JSON.stringify(payload)
         });
         const data = await res.json();
+        if (cleanBirth) {
+            fetch(GAS_WEBAPP_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ action: "updateMyBirthdate", userId: currentUser.userId, sessionId: sessionId, birthdate: cleanBirth })
+            }).catch(() => {});
+            currentUser.birthdate = cleanBirth;
+            localStorage.setItem('datum_user_profile', JSON.stringify(currentUser));
+        }
         alert(data.message);
         if (data.success) closeModal('memberInfoModal');
     } catch (e) {

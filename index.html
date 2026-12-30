@@ -483,9 +483,15 @@
                     <label for="regPassword" class="datum-label">비밀번호</label>
                     <input id="regPassword" type="password" placeholder="비밀번호 입력" class="datum-input">
                 </div>
-                <div>
-                    <label for="regPhone" class="datum-label">연락처</label>
-                    <input id="regPhone" type="tel" placeholder="010-0000-0000" class="datum-input datum-phone">
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                    <div>
+                        <label for="regPhone" class="datum-label">연락처</label>
+                        <input id="regPhone" type="tel" placeholder="010-0000-0000" class="datum-input datum-phone">
+                    </div>
+                    <div>
+                        <label for="regBirthdate" class="datum-label">생년월일 (팀 연결 인증용)</label>
+                        <input id="regBirthdate" type="text" maxlength="10" placeholder="19850327 또는 850327" class="datum-input tnum">
+                    </div>
                 </div>
                 <div>
                     <label for="regEmail" class="datum-label">이메일 (아이디·임시비밀번호 수신용)</label>
@@ -528,6 +534,10 @@
                 <input id="editBranch" type="text" placeholder="소속 지사" class="datum-input">
                 <input id="editPassword" type="password" placeholder="새 비밀번호 (변경 시에만 입력)" class="datum-input">
                 <input id="editPhone" type="tel" placeholder="연락처" class="datum-input datum-phone">
+                <div>
+                    <label for="editBirthdate" class="datum-label" style="margin-bottom:4px;">생년월일 (8자리 또는 6자리 · 팀 연결 3요소 인증용)</label>
+                    <input id="editBirthdate" type="text" maxlength="10" placeholder="예: 19850327 또는 850327" class="datum-input tnum">
+                </div>
                 <input id="editEmail" type="email" placeholder="이메일" class="datum-input">
                 <button type="button" onclick="submitUpdateProfile()" class="datum-btn datum-btn-full" style="margin-top:4px;">변경사항 저장</button>
             </div>
@@ -582,6 +592,6 @@
         <p style="margin:8px 0 0;">&copy; 2026 (주)해송홀딩스</p>
     </footer>
 
-    <script src="./datum_main.js?v=20261229_tocall1"></script>
+    <script src="./datum_main.js?v=20261230_team1"></script>
 </body>
 </html>

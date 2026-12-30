@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>DATUM — 배정 DB 및 A/S 관리 | (주)해송홀딩스</title>
+    <title>DATUM — 고객정보관리 · 팀 배분 · A/S | (주)해송홀딩스</title>
     <link rel="stylesheet" href="./datum_boutique.css?v=20261224_v2">
     <style>
         .assign-desktop { display: block; }
@@ -18,6 +18,82 @@
             bottom: calc(20px + env(safe-area-inset-bottom, 0px));
             z-index: 50;
         }
+        .assign-tabs {
+            display: flex;
+            align-items: center;
+            gap: 0;
+            border-bottom: 1px solid #111111;
+            margin-bottom: 20px;
+            overflow-x: auto;
+        }
+        .assign-tab {
+            min-height: 44px;
+            padding: 0 20px;
+            border: 1px solid transparent;
+            border-bottom: 0;
+            background: transparent;
+            color: #666666;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .assign-tab:hover { color: #111111; background: #FAFAFA; }
+        .assign-tab.is-active {
+            background: #111111;
+            color: #FFFFFF;
+            border-color: #111111;
+        }
+        .assign-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+        .assign-kpi-card {
+            border: 1px solid #E5E5E5;
+            background: #FFFFFF;
+            padding: 14px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .assign-kpi-card.is-dark {
+            background: #111111;
+            border-color: #111111;
+            color: #FFFFFF;
+        }
+        .assign-kpi-label { font-size: 11.5px; color: #666666; font-weight: 500; }
+        .assign-kpi-card.is-dark .assign-kpi-label { color: #CCCCCC; }
+        .assign-kpi-val { font-size: 20px; font-weight: 700; color: #111111; font-variant-numeric: tabular-nums; }
+        .assign-kpi-card.is-dark .assign-kpi-val { color: #FFFFFF; }
+        .assign-filter-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            padding: 12px 14px;
+            border: 1px solid #E5E5E5;
+            background: #FAFAFA;
+            margin-bottom: 16px;
+        }
+        .assign-filter-bar .datum-select,
+        .assign-filter-bar .datum-input {
+            width: auto;
+            min-height: 36px;
+            padding: 6px 10px;
+            font-size: 12.5px;
+        }
+        .assign-team-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+        .assign-matrix-row-click { cursor: pointer; }
+        .assign-matrix-row-click:hover td { background: #FAFAFA; }
+        .assign-matrix-row-click.is-selected td { background: #111111; color: #FFFFFF; }
     </style>
 </head>
 <body class="datum-shell datum-protected">
@@ -31,12 +107,13 @@
                 </a>
                 <span class="datum-divider-v" aria-hidden="true"></span>
                 <div style="min-width:0;">
-                    <h1 style="margin:0; font-size:14.5px; font-weight:600; color:#111111; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">나의 배정 DB · A/S 관리</h1>
+                    <h1 style="margin:0; font-size:14.5px; font-weight:600; color:#111111; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">고객정보관리 · 팀 배분 · A/S</h1>
                 </div>
             </div>
 
             <div class="datum-auth-bar">
                 <a href="./tocall/" class="datum-btn datum-btn-secondary datum-btn-xs">데이텀투콜</a>
+                <span id="memberRoleBadge" class="datum-tag datum-tag-surface">개인</span>
                 <span class="datum-tag">
                     <span class="datum-dot"></span>
                     <span id="agentNameDisplay">로딩 중...</span>
@@ -48,58 +125,169 @@
 
     <!-- 상단 열람 정책 안내 스트립 -->
     <section style="background:#FAFAFA; border-bottom:1px solid #E5E5E5;">
-        <div class="datum-container-wide" style="padding-top:14px; padding-bottom:14px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+        <div class="datum-container-wide" style="padding-top:12px; padding-bottom:12px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
             <p style="margin:0; font-size:12px; color:#666666;">
-                배정 DB는 배정일 기준 <strong class="tnum" style="color:#111111;">일괄 1년(365일 / 8,760시간)</strong> 열람 후 자동 회수됩니다. 모든 녹취·증빙은 비공개 스트리밍으로 보호되며 화면 캡처 및 외부 유출이 금지됩니다.
+                배정 DB는 배정일 기준 <strong class="tnum" style="color:#111111;">일괄 1년(365일 / 8,760시간)</strong> 열람 후 자동 회수됩니다. 소속팀원 계정은 본인에게 배정된 DB만 분리 열람하며 모든 녹취·증빙은 비공개 스트리밍으로 보호됩니다.
             </p>
             <div style="display:flex; align-items:center; gap:8px;">
                 <span id="assignedCountSummary" class="datum-tag datum-tag-surface tnum">총 0건</span>
-                <button type="button" onclick="loadAssignedDBs()" class="datum-btn datum-btn-secondary datum-btn-xs">목록 새로고침</button>
+                <button type="button" onclick="loadAssignedDBs()" class="datum-btn datum-btn-secondary datum-btn-xs">새로고침</button>
             </div>
         </div>
     </section>
 
-    <main class="datum-main" style="padding-top:24px; padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px));">
+    <main class="datum-main" style="padding-top:20px; padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px));">
         <div class="datum-container-wide">
-            <div id="dbContainer">
-                <div class="datum-panel-surface" style="text-align:center; padding:60px 20px; color:#888888;">
-                    배정된 DB 데이터를 불러오는 중입니다...
-                </div>
+
+            <!-- 상단 메인 탭 -->
+            <div class="assign-tabs" role="tablist">
+                <button type="button" id="tabBtnDb" class="assign-tab is-active" onclick="switchAssignTab('db')">고객 DB · 배분 관리</button>
+                <button type="button" id="tabBtnTeam" class="assign-tab" onclick="switchAssignTab('team')">팀 관리 (3요소 즉시 연결)</button>
+                <button type="button" id="tabBtnAdmin" class="assign-tab hidden" onclick="switchAssignTab('admin')">녹취 자동매칭 · 회수요청 어드민</button>
             </div>
+
+            <!-- [탭 1] 고객 DB · 배분 관리 -->
+            <section id="panelDbTab">
+                <!-- 월별 · 상품별 · 배정구분 · 담당팀원 다차원 조회 필터 -->
+                <div class="assign-filter-bar">
+                    <select id="filtMonth" onchange="applyDbFilters()" class="datum-select tnum" aria-label="귀속월 선택">
+                        <option value="">전체 기간 (귀속월)</option>
+                    </select>
+                    <input type="date" id="filtDateFrom" onchange="applyDbFilters()" class="datum-input tnum" aria-label="시작일">
+                    <span style="font-size:12px; color:#888888;">~</span>
+                    <input type="date" id="filtDateTo" onchange="applyDbFilters()" class="datum-input tnum" aria-label="종료일">
+                    <select id="filtProduct" onchange="applyDbFilters()" class="datum-select" aria-label="DB 상품 구분">
+                        <option value="">전체 상품</option>
+                    </select>
+                    <select id="filtAssignState" onchange="applyDbFilters()" class="datum-select" aria-label="배정 구분">
+                        <option value="">전체 배정구분</option>
+                        <option value="unassigned">미배정 보유</option>
+                        <option value="assigned">팀원 배정완료</option>
+                        <option value="recall">회수 · A/S 요청</option>
+                    </select>
+                    <select id="filtMember" onchange="applyDbFilters()" class="datum-select hidden" aria-label="담당 팀원">
+                        <option value="">담당 팀원 전체</option>
+                    </select>
+                    <input type="text" id="filtKeyword" oninput="applyDbFilters()" placeholder="고객명 · 연락처 · 지역 검색" class="datum-input" style="min-width:170px;">
+                    <button type="button" onclick="resetDbFilters()" class="datum-btn datum-btn-secondary datum-btn-xs">초기화</button>
+                    <button type="button" onclick="exportFilteredDbCsv()" class="datum-btn datum-btn-xs">엑셀 다운로드 (.csv)</button>
+                </div>
+
+                <!-- 실시간 집계 요약 카드 5종 -->
+                <div id="dbSummaryCards" class="assign-kpi-grid"></div>
+
+                <!-- 팀장 전용: 산하 인원 배정·회수 액션 바 & 팀원별·월별·상품별 배분 현황판 -->
+                <div id="leaderControlSection" class="hidden" style="margin-bottom:20px;">
+                    <div class="datum-panel" style="padding:14px 16px; margin-bottom:14px; border-color:#111111;">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                <strong style="font-size:13px; color:#111111;">팀장 배분 제어</strong>
+                                <span id="selectedDbCountBadge" class="datum-tag datum-tag-surface tnum">선택 0건</span>
+                                <select id="quickAssignMemberSel" class="datum-select" style="width:170px; min-height:36px; padding:4px 10px; font-size:12.5px;">
+                                    <option value="">배정할 산하 팀원 선택</option>
+                                </select>
+                                <button type="button" onclick="assignSelectedDbsToMember()" class="datum-btn datum-btn-xs">선택 DB 팀원 배정 · 재배정</button>
+                                <button type="button" onclick="recallSelectedDbsToPool()" class="datum-btn datum-btn-danger datum-btn-xs">팀장 풀로 회수</button>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                <button type="button" onclick="openBatchAssignModal()" class="datum-btn datum-btn-outline-dark datum-btn-xs">수량 지정 일괄 · 균등 배정</button>
+                                <button type="button" onclick="exportLeaderMatrixCsv()" class="datum-btn datum-btn-secondary datum-btn-xs">배분통계 엑셀 다운로드</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 팀원별 · 월별 · 상품별 교차 집계 현황판 -->
+                    <div class="datum-panel" style="padding:16px 18px;">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; flex-wrap:wrap;">
+                            <h2 style="margin:0; font-size:14px; font-weight:700; color:#111111;">팀원별 · 월별 · 상품별 배분 현황판</h2>
+                            <span style="font-size:11.5px; color:#666666;">특정 팀원 행을 클릭하면 하단 고객 목록이 해당 팀원 배정분으로 즉시 필터링됩니다.</span>
+                        </div>
+                        <div id="leaderMatrixWrap" class="datum-table-wrap"></div>
+                    </div>
+                </div>
+
+                <!-- 고객 DB 본문 컨테이너 -->
+                <div id="dbContainer">
+                    <div class="datum-panel-surface" style="text-align:center; padding:60px 20px; color:#888888;">
+                        배정된 DB 데이터를 불러오는 중입니다...
+                    </div>
+                </div>
+            </section>
+
+            <!-- [탭 2] 팀 관리 (양방향 3요소 즉시 연결) -->
+            <section id="panelTeamTab" class="hidden">
+                <div id="teamManageContainer"></div>
+            </section>
+
+            <!-- [탭 3] 어드민 녹취 자동매칭(디비연결 Y/N) · 회수요청 관리 -->
+            <section id="panelAdminTab" class="hidden">
+                <div id="adminPanelContainer"></div>
+            </section>
+
         </div>
     </main>
 
     <!-- 우측 하단 일괄 저장 버튼 -->
-    <div class="assign-floating-save">
+    <div id="floatingSaveWrap" class="assign-floating-save">
         <button type="button" id="globalSaveBtn" onclick="saveAllChanges()" class="datum-btn" style="min-height:48px; padding:0 24px;">
-            <span id="globalSaveText">변경사항 및 A/S 신청 저장</span>
+            <span id="globalSaveText">변경사항 및 회수(A/S) 저장</span>
         </button>
     </div>
 
-    <!-- A/S 사유 및 증빙서류 업로드 모달 -->
+    <!-- 팀장 수량 지정 일괄·균등 배정 모달 -->
+    <div id="batchAssignModal" class="hidden datum-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="batchModalTitle">
+        <div class="datum-modal datum-modal-lg">
+            <button type="button" onclick="closeBatchAssignModal()" class="datum-modal-close" aria-label="닫기">
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="3" y1="3" x2="15" y2="15"/><line x1="15" y1="3" x2="3" y2="15"/></svg>
+            </button>
+            <h3 id="batchModalTitle" class="datum-title-lg">미배정 DB 수량 지정 일괄 · 균등 배정</h3>
+            <p class="datum-subtitle" style="margin-bottom:14px;">귀속월과 상품을 선택해 팀원별 배정 수량을 지정하거나 체크한 팀원에게 균등 배분합니다.</p>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
+                <div>
+                    <label for="batchMonthSel" class="datum-label">대상 귀속월</label>
+                    <select id="batchMonthSel" onchange="refreshBatchAvailablePool()" class="datum-select tnum"></select>
+                </div>
+                <div>
+                    <label for="batchProductSel" class="datum-label">대상 DB 상품</label>
+                    <select id="batchProductSel" onchange="refreshBatchAvailablePool()" class="datum-select"></select>
+                </div>
+            </div>
+            <div class="datum-panel-surface" style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; padding:10px 14px;">
+                <span style="font-size:12.5px;">미배정 가능 수량: <strong id="batchAvailCount" class="tnum">0건</strong></span>
+                <button type="button" onclick="applyEqualSplitToBatch()" class="datum-btn datum-btn-outline-dark datum-btn-xs">선택 팀원 균등 배분</button>
+            </div>
+            <div id="batchMembersList" style="max-height:38vh; overflow-y:auto; border:1px solid #E5E5E5; margin-bottom:14px;"></div>
+            <div style="display:grid; grid-template-columns:1fr 2fr; gap:10px;">
+                <button type="button" onclick="closeBatchAssignModal()" class="datum-btn datum-btn-secondary">취소</button>
+                <button type="button" id="batchAssignSubmitBtn" onclick="submitBatchAssign()" class="datum-btn">수량 일괄 배정 실행</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- A/S (회수요청) 사유 및 증빙서류 업로드 모달 -->
     <div id="asDetailModal" class="hidden datum-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="asModalTitle">
         <div class="datum-modal datum-modal-lg">
             <button type="button" onclick="closeAsModal()" class="datum-modal-close" aria-label="닫기">
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="3" y1="3" x2="15" y2="15"/><line x1="15" y1="3" x2="3" y2="15"/></svg>
             </button>
-            <h3 id="asModalTitle" class="datum-title-lg">A/S 사유 및 증빙서류 제출</h3>
+            <h3 id="asModalTitle" class="datum-title-lg">회수요청(불량 DB A/S) 및 증빙서류 제출</h3>
             <p id="asModalMeta" class="datum-subtitle" style="margin-bottom:18px;"></p>
 
             <div style="display:flex; flex-direction:column; gap:14px;">
                 <div>
-                    <label for="asModalReason" class="datum-label">A/S 신청 사유</label>
+                    <label for="asModalReason" class="datum-label">회수(A/S) 신청 사유</label>
                     <select id="asModalReason" class="datum-select">
-                        <option value="">- 정상진행 (A/S 신청 시 사유 선택) -</option>
-                        <option value="결번/없는번호">A/S 신청: 결번/없는번호</option>
-                        <option value="신청자본인아님">A/S 신청: 신청자 본인 아님</option>
-                        <option value="설계사/동종업계">A/S 신청: 설계사/동종업계</option>
-                        <option value="장기부재">A/S 신청: 장기부재</option>
-                        <option value="초기거절/불량">A/S 신청: 초기거절/불량</option>
+                        <option value="">- 정상진행 (회수요청 시 사유 선택) -</option>
+                        <option value="결번/없는번호">회수요청: 결번/없는번호</option>
+                        <option value="신청자본인아님">회수요청: 신청자 본인 아님</option>
+                        <option value="설계사/동종업계">회수요청: 설계사/동종업계</option>
+                        <option value="장기부재">회수요청: 장기부재</option>
+                        <option value="초기거절/불량">회수요청: 초기거절/불량</option>
                     </select>
                 </div>
 
                 <div>
-                    <label for="asModalNote" class="datum-label">상담 메모 및 A/S 근거</label>
+                    <label for="asModalNote" class="datum-label">상담 메모 및 회수 근거</label>
                     <textarea id="asModalNote" rows="3" placeholder="통화 일시, 결번/본인아님 확인 내용 등 구체적인 근거를 입력해 주세요." class="datum-textarea"></textarea>
                 </div>
 
@@ -111,7 +299,7 @@
 
                 <div style="display:grid; grid-template-columns:1fr 2fr; gap:10px; margin-top:6px;">
                     <button type="button" onclick="closeAsModal()" class="datum-btn datum-btn-secondary">취소</button>
-                    <button type="button" id="asModalSubmitBtn" onclick="submitSingleAsFromModal()" class="datum-btn">A/S 신청 · 증빙 저장</button>
+                    <button type="button" id="asModalSubmitBtn" onclick="submitSingleAsFromModal()" class="datum-btn">회수요청 · 증빙 저장</button>
                 </div>
             </div>
         </div>
@@ -142,6 +330,6 @@
         <p style="margin:8px 0 0;">&copy; 2026 (주)해송홀딩스</p>
     </footer>
 
-    <script src="./db_assign.js?v=20261229_tocall1"></script>
+    <script src="./db_assign.js?v=20261230_team1"></script>
 </body>
 </html>
