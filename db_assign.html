@@ -140,10 +140,9 @@
         <div class="datum-container-wide">
 
             <!-- 상단 메인 탭 -->
-            <div class="assign-tabs" role="tablist">
+            <div id="assignTabsBar" class="assign-tabs" role="tablist">
                 <button type="button" id="tabBtnDb" class="assign-tab is-active" onclick="switchAssignTab('db')">고객 DB · 배분 관리</button>
                 <button type="button" id="tabBtnTeam" class="assign-tab" onclick="switchAssignTab('team')">팀 관리 (3요소 즉시 연결)</button>
-                <button type="button" id="tabBtnAdmin" class="assign-tab hidden" onclick="switchAssignTab('admin')">녹취 자동매칭 · 회수요청 어드민</button>
             </div>
 
             <!-- [탭 1] 고객 DB · 배분 관리 -->
@@ -170,7 +169,6 @@
                     </select>
                     <input type="text" id="filtKeyword" oninput="applyDbFilters()" placeholder="고객명 · 연락처 · 지역 검색" class="datum-input" style="min-width:170px;">
                     <button type="button" onclick="resetDbFilters()" class="datum-btn datum-btn-secondary datum-btn-xs">초기화</button>
-                    <button type="button" onclick="exportFilteredDbCsv()" class="datum-btn datum-btn-xs">엑셀 다운로드 (.csv)</button>
                 </div>
 
                 <!-- 실시간 집계 요약 카드 5종 -->
@@ -191,7 +189,6 @@
                             </div>
                             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                                 <button type="button" onclick="openBatchAssignModal()" class="datum-btn datum-btn-outline-dark datum-btn-xs">수량 지정 일괄 · 균등 배정</button>
-                                <button type="button" onclick="exportLeaderMatrixCsv()" class="datum-btn datum-btn-secondary datum-btn-xs">배분통계 엑셀 다운로드</button>
                             </div>
                         </div>
                     </div>
@@ -330,6 +327,6 @@
         <p style="margin:8px 0 0;">&copy; 2026 (주)해송홀딩스</p>
     </footer>
 
-    <script src="./db_assign.js?v=20261230_team1"></script>
+    <script src="./db_assign.js?v=20261230_export_lock"></script>
 </body>
 </html>

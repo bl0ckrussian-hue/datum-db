@@ -135,21 +135,73 @@ function stampNowFile() {
     return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+const _datumAdminExportCore = Object.freeze((() => {
+    let _serverVerifiedAdmin = false;
+    let _verifiedUserId = '';
+    let _verifiedSessionId = '';
+
+    async function fetchAssignedPayload(url, reqUserId, reqSessionId) {
+        _serverVerifiedAdmin = false;
+        _verifiedUserId = '';
+        _verifiedSessionId = '';
+        const response = await fetch(url);
+        const data = await response.json();
+        if (
+            data &&
+            !Array.isArray(data) &&
+            data.success === true &&
+            data.isAdmin === true &&
+            data.teamContext &&
+            data.teamContext.isAdmin === true
+        ) {
+            _serverVerifiedAdmin = true;
+            _verifiedUserId = String(reqUserId || '').trim();
+            _verifiedSessionId = String(reqSessionId || '').trim();
+        }
+        return data;
+    }
+
+    function isVerifiedAdmin() {
+        if (!_serverVerifiedAdmin) return false;
+        const liveUid = String(localStorage.getItem('datum_logged_id') || currentUserId || '').trim();
+        const liveSid = String(localStorage.getItem('datum_session_id') || '').trim();
+        const liveAgent = String(localStorage.getItem('rion_logged_user') || currentAgent || '').trim();
+        if (!liveAgent) return false;
+        if (liveUid !== _verifiedUserId || liveSid !== _verifiedSessionId) return false;
+        return Boolean(isAdminUser === true && teamContext && teamContext.isAdmin === true);
+    }
+
+    function canExportNow() {
+        return isVerifiedAdmin() && activeTab === 'admin';
+    }
+
+    function downloadAdminCsv(filePrefix, headers, rows) {
+        if (!canExportNow()) {
+            console.warn('[DATUM 보안] 본사 최고관리자 어드민 탭 전용 기능입니다. 엑셀 다운로드가 차단되었습니다.');
+            return false;
+        }
+        const cell = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+        const lines = [headers.map(cell).join(',')].concat((rows || []).map(r => r.map(cell).join(',')));
+        const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${filePrefix}_${stampNowFile()}.csv`;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+            try { document.body.removeChild(a); } catch (_) {}
+            try { URL.revokeObjectURL(url); } catch (_) {}
+        }, 1500);
+        return true;
+    }
+
+    return { fetchAssignedPayload, isVerifiedAdmin, canExportNow, downloadAdminCsv };
+})());
+
 function downloadUtf8Csv(filePrefix, headers, rows) {
-    const cell = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
-    const lines = [headers.map(cell).join(',')].concat((rows || []).map(r => r.map(cell).join(',')));
-    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${filePrefix}_${stampNowFile()}.csv`;
-    a.style.display = 'none';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-        try { document.body.removeChild(a); } catch (_) {}
-        try { URL.revokeObjectURL(url); } catch (_) {}
-    }, 1500);
+    return _datumAdminExportCore.downloadAdminCsv(filePrefix, headers, rows);
 }
 
 function getSessionPayload(extra) {
@@ -178,6 +230,14 @@ function isSubMemberView() {
 }
 
 function switchAssignTab(tab) {
+    if (tab === 'admin' && !_datumAdminExportCore.isVerifiedAdmin()) {
+        console.warn('[DATUM 보안] 본사 최고관리자 전용 탭 접근이 차단되었습니다.');
+        const adminPnl = document.getElementById('panelAdminTab');
+        const adminBox = document.getElementById('adminPanelContainer');
+        if (adminPnl) adminPnl.classList.add('hidden');
+        if (adminBox) adminBox.innerHTML = '';
+        return false;
+    }
     activeTab = tab;
     ['db', 'team', 'admin'].forEach(k => {
         const cap = k.charAt(0).toUpperCase() + k.slice(1);
@@ -190,6 +250,7 @@ function switchAssignTab(tab) {
     if (saveWrap) saveWrap.classList.toggle('hidden', tab !== 'db');
     if (tab === 'team') renderTeamManagePanel();
     if (tab === 'admin') loadAdminPanelData();
+    return true;
 }
 
 function format30DayValidity(db) {
@@ -329,8 +390,7 @@ async function loadAssignedDBs() {
     const sessionId = localStorage.getItem('datum_session_id') || '';
     try {
         const url = `${GAS_WEBAPP_URL}?includeMeta=1&agent=${encodeURIComponent(currentAgent || '')}&userId=${encodeURIComponent(currentUserId)}&sessionId=${encodeURIComponent(sessionId)}`;
-        const response = await fetch(url);
-        const data = await response.json();
+        const data = await _datumAdminExportCore.fetchAssignedPayload(url, currentUserId, sessionId);
         if (data && data.sessionExpired) {
             alert("로그인 세션이 만료되었습니다. 메인 홈페이지에서 다시 로그인해 주세요.");
             window.location.href = 'index.html';
@@ -340,15 +400,19 @@ async function loadAssignedDBs() {
         if (Array.isArray(data)) {
             // 구버전 GAS 응답 하위 호환
             allDBList = data.map(normalizeDbItem);
+            isAdminUser = false;
+            teamContext.isAdmin = false;
         } else if (data && data.success) {
             allDBList = (Array.isArray(data.items) ? data.items : []).map(normalizeDbItem);
             if (data.teamContext) teamContext = Object.assign(teamContext, data.teamContext);
             registeredProducts = Array.isArray(data.products) ? data.products : [];
             approvedRecallCount = Number(data.approvedRecallCount || 0);
             approvedRecallByMember = data.approvedRecallByMember || {};
-            isAdminUser = Boolean(data.isAdmin || (teamContext && teamContext.isAdmin));
+            isAdminUser = Boolean(data.isAdmin === true && teamContext && teamContext.isAdmin === true);
         } else {
             allDBList = [];
+            isAdminUser = false;
+            teamContext.isAdmin = false;
         }
 
         updateRoleHeaderUI();
@@ -381,8 +445,27 @@ function updateRoleHeaderUI() {
         roleEl.innerText = `${teamContext.memberType || '개인'}${tName}`;
         roleEl.className = teamContext.memberType === '팀장' ? 'datum-tag datum-tag-dark' : 'datum-tag datum-tag-surface';
     }
-    const adminTabBtn = document.getElementById('tabBtnAdmin');
-    if (adminTabBtn) adminTabBtn.classList.toggle('hidden', !isAdminUser);
+    const verifiedAdmin = _datumAdminExportCore.isVerifiedAdmin();
+    const tabsBar = document.getElementById('assignTabsBar');
+    let adminTabBtn = document.getElementById('tabBtnAdmin');
+    if (verifiedAdmin) {
+        if (!adminTabBtn && tabsBar) {
+            adminTabBtn = document.createElement('button');
+            adminTabBtn.type = 'button';
+            adminTabBtn.id = 'tabBtnAdmin';
+            adminTabBtn.className = `assign-tab${activeTab === 'admin' ? ' is-active' : ''}`;
+            adminTabBtn.innerText = '녹취 자동매칭 · 회수요청 어드민';
+            adminTabBtn.setAttribute('onclick', "switchAssignTab('admin')");
+            tabsBar.appendChild(adminTabBtn);
+        }
+    } else {
+        if (adminTabBtn) adminTabBtn.remove();
+        const adminPnl = document.getElementById('panelAdminTab');
+        const adminBox = document.getElementById('adminPanelContainer');
+        if (adminPnl) adminPnl.classList.add('hidden');
+        if (adminBox) adminBox.innerHTML = '';
+        if (activeTab === 'admin') switchAssignTab('db');
+    }
 
     const filtMem = document.getElementById('filtMember');
     const leaderSec = document.getElementById('leaderControlSection');
@@ -568,6 +651,10 @@ function filterByMatrixMember(memId) {
 }
 
 function exportFilteredDbCsv() {
+    if (!_datumAdminExportCore.canExportNow()) {
+        console.warn('[DATUM 보안] 본사 최고관리자 어드민 탭 전용 기능입니다. 고객 DB 엑셀 다운로드가 차단되었습니다.');
+        return false;
+    }
     const headers = ['귀속월', '배분날짜', 'DB상품명', '권역', '고객명', '연락처', '상세주소', '생년월일', '성별', '담당팀원', '녹취연결', '상태', '회수사유', '회수승인', '메모'];
     const rows = filteredDBList.map(d => [
         d.assignMonth, d.assignDate, d.productName, d.region, d.customerName, d.phone,
@@ -575,15 +662,19 @@ function exportFilteredDbCsv() {
         d.assignedMemberName || '미배정(팀장보유)', d.hasAudio ? 'Y' : 'N',
         d.status, d.asReason, d.asApproval, d.note || d.memo
     ]);
-    downloadUtf8Csv('데이텀_고객정보관리', headers, rows);
+    return downloadUtf8Csv('데이텀_고객정보관리', headers, rows);
 }
 
 function exportLeaderMatrixCsv() {
+    if (!_datumAdminExportCore.canExportNow()) {
+        console.warn('[DATUM 보안] 본사 최고관리자 어드민 탭 전용 기능입니다. 배분통계 엑셀 다운로드가 차단되었습니다.');
+        return false;
+    }
     const baseList = getBaseMonthProductFiltered();
     const { activeProds, rows } = buildLeaderMatrixData(baseList);
     const headers = ['담당팀원'].concat(activeProds).concat(['총배정합계', '정상상담진행', '회수요청대기', '회수승인차감']);
     const dataRows = rows.map(r => [r.label].concat(activeProds.map(p => r.byProd[p])).concat([r.total, r.normalCnt, r.recallPending, r.recallApproved]));
-    downloadUtf8Csv('데이텀_팀배분통계', headers, dataRows);
+    return downloadUtf8Csv('데이텀_팀배분통계', headers, dataRows);
 }
 
 // ============================================================================
@@ -1065,6 +1156,10 @@ async function removeTeamMember(targetUserId, targetName, isSelfLeave) {
 async function loadAdminPanelData() {
     const container = document.getElementById('adminPanelContainer');
     if (!container) return;
+    if (!_datumAdminExportCore.isVerifiedAdmin()) {
+        container.innerHTML = '';
+        return;
+    }
     container.innerHTML = `<div class="datum-panel-surface" style="text-align:center; padding:40px; color:#888888;">어드민 녹취 매칭 및 회수요청 데이터를 불러오는 중입니다...</div>`;
 
     const sessionId = localStorage.getItem('datum_session_id') || '';
@@ -1091,6 +1186,10 @@ function toggleAdminUnlinkedFilter(checked) {
 function renderAdminPanel() {
     const container = document.getElementById('adminPanelContainer');
     if (!container) return;
+    if (!_datumAdminExportCore.isVerifiedAdmin()) {
+        container.innerHTML = '';
+        return;
+    }
     const recRows = adminOnlyUnlinked ? adminRecordings.filter(r => r.dbLinked === 'N') : adminRecordings;
     const linkedY = adminRecordings.filter(r => r.dbLinked === 'Y').length;
     const linkedN = adminRecordings.filter(r => r.dbLinked === 'N').length;
@@ -1100,6 +1199,22 @@ function renderAdminPanel() {
     ).join('');
 
     container.innerHTML = `
+        <div id="adminExportSection" class="datum-panel" style="padding:18px 20px; margin-bottom:20px; border-color:#111111;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+                <div>
+                    <h2 style="margin:0; font-size:15px; font-weight:700;">본사 최고관리자 전용 엑셀 (.csv) 내보내기</h2>
+                    <p style="margin:4px 0 0; font-size:12px; color:#666666;">
+                        DB 외부 반출 방지를 위해 일반 수령자(개인 · 팀장 · 소속팀원) 화면의 엑셀 다운로드는 전면 차단되어 있습니다.
+                        현재 조회 대상: <strong class="tnum" style="color:#111111;">${fmtNum(filteredDBList.length)}건</strong> / 전체 <strong class="tnum" style="color:#111111;">${fmtNum(allDBList.length)}건</strong>
+                    </p>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <button type="button" id="adminExportDbCsvBtn" onclick="exportFilteredDbCsv()" class="datum-btn datum-btn-xs">고객 DB 목록 엑셀 다운로드 (.csv)</button>
+                    <button type="button" id="adminExportMatrixCsvBtn" onclick="exportLeaderMatrixCsv()" class="datum-btn datum-btn-outline-dark datum-btn-xs">배분통계 엑셀 다운로드 (.csv)</button>
+                </div>
+            </div>
+        </div>
+
         <div class="datum-panel" style="padding:18px 20px; margin-bottom:20px;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
                 <div>
@@ -1157,6 +1272,7 @@ function renderAdminPanel() {
 }
 
 async function uploadAndAutoMatchAudios() {
+    if (!_datumAdminExportCore.isVerifiedAdmin()) return;
     const inp = document.getElementById('adminMultiAudioFiles');
     if (!inp || !inp.files || !inp.files.length) { alert("업로드할 녹취 파일을 1개 이상 선택해 주세요."); return; }
     const btn = document.getElementById('adminUploadMatchBtn');
@@ -1184,6 +1300,7 @@ async function uploadAndAutoMatchAudios() {
 }
 
 async function saveManualRecordingMatch(fileId, idx) {
+    if (!_datumAdminExportCore.isVerifiedAdmin()) return;
     const sel = document.getElementById(`manualDbSel_${idx}`);
     const rowIdx = Number(sel ? sel.value : 0);
     if (!rowIdx) { alert("연결할 대상 DB를 선택해 주세요."); return; }
@@ -1197,6 +1314,7 @@ async function saveManualRecordingMatch(fileId, idx) {
 }
 
 async function decideAdminRecall(rowIdx, decision) {
+    if (!_datumAdminExportCore.isVerifiedAdmin()) return;
     if (!confirm(`해당 회수요청 건을 [${decision}] 처리하시겠습니까?`)) return;
     try {
         const res = await postGas({ action: "decideRecallRequest", rowIdx, decision });
