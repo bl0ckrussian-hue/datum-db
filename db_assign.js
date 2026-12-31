@@ -37,6 +37,34 @@ let adminUnmatchedDbs = [];
 let adminRecalls = [];
 let adminOnlyUnlinked = false;
 const activeAudioBlobUrls = new Map();
+const prevAssignMetricMap = new Map();
+
+function verifyAllocationTotals(baseList) {
+    const list = Array.isArray(baseList) ? baseList : [];
+    const total = list.length;
+    const assigned = list.filter(d => Boolean(d && d.assignedMemberId)).length;
+    const unassigned = list.filter(d => !(d && d.assignedMemberId)).length;
+    const issues = [];
+    if (total !== assigned + unassigned) {
+        issues.push(`총 입고(${fmtNum(total)}건) ≠ 배정(${fmtNum(assigned)}건) + 미배정(${fmtNum(unassigned)}건)`);
+    }
+    if (typeof buildLeaderMatrixData === 'function' && !isSubMemberView()) {
+        const mat = buildLeaderMatrixData(list);
+        const matrixTotal = (mat.rows || []).reduce((acc, r) => acc + Number(r.total || 0), 0);
+        if (matrixTotal !== total) {
+            const diff = total - matrixTotal;
+            issues.push(`팀원 교차현황 합계(${fmtNum(matrixTotal)}건)와 총 입고(${fmtNum(total)}건) 차이 ${fmtNum(Math.abs(diff))}건 (미연결 소속 ID 점검 필요)`);
+        }
+    }
+    return { ok: issues.length === 0, total, assigned, unassigned, issues };
+}
+
+function getMetricUpdateCls(metricKey, nextValText) {
+    const prev = prevAssignMetricMap.get(metricKey);
+    const nextStr = String(nextValText);
+    prevAssignMetricMap.set(metricKey, nextStr);
+    return (prev !== undefined && prev !== nextStr) ? ' datum-val-updated' : '';
+}
 
 const DATUM_LEGAL_DOCS = {
     terms: {
@@ -604,33 +632,50 @@ function resetDbFilters() {
 function renderSummaryCards(baseList) {
     const box = document.getElementById('dbSummaryCards');
     if (!box) return;
-    const total = baseList.length;
-    const assigned = baseList.filter(d => d.assignedMemberId).length;
-    const unassigned = total - assigned;
+    const audit = verifyAllocationTotals(baseList);
+    const total = audit.total;
+    const assigned = audit.assigned;
+    const unassigned = audit.unassigned;
     const withAudio = baseList.filter(d => d.hasAudio).length;
     const recallReq = baseList.filter(d => d.asReason || d.asApproval === '대기').length;
 
     const cards = isSubMemberView()
         ? [
-            { label: '본인 배정 수량', val: `${fmtNum(total)}건`, dark: true },
-            { label: '녹취 연결 완료', val: `${fmtNum(withAudio)}건` },
-            { label: '상담 진행 · 정상', val: `${fmtNum(total - recallReq)}건` },
-            { label: '회수(A/S) 요청', val: `${fmtNum(recallReq)}건` }
+            { key: 'sub_total', label: '본인 배정 수량', val: `${fmtNum(total)}건`, dark: true },
+            { key: 'sub_audio', label: '녹취 연결 완료', val: `${fmtNum(withAudio)}건` },
+            { key: 'sub_normal', label: '상담 진행 · 정상', val: `${fmtNum(total - recallReq)}건` },
+            { key: 'sub_recall', label: '회수(A/S) 요청', val: `${fmtNum(recallReq)}건` }
         ]
         : [
-            { label: '총 구매(입고) 수량', val: `${fmtNum(total)}건`, dark: true },
-            { label: '팀원 배정 수량', val: `${fmtNum(assigned)}건` },
-            { label: '미배정 잔여 수량', val: `${fmtNum(unassigned)}건` },
-            { label: '녹취 연결 완료', val: `${fmtNum(withAudio)}건` },
-            { label: '회수(A/S) 요청 · 승인', val: `${fmtNum(recallReq)} / ${fmtNum(approvedRecallCount)}건` }
+            { key: 'tot_in', label: '총 구매(입고) 수량', val: `${fmtNum(total)}건`, dark: true },
+            { key: 'tot_assigned', label: '팀원 배정 수량', val: `${fmtNum(assigned)}건` },
+            { key: 'tot_unassigned', label: '미배정 잔여 수량', val: `${fmtNum(unassigned)}건` },
+            { key: 'tot_audio', label: '녹취 연결 완료', val: `${fmtNum(withAudio)}건` },
+            { key: 'tot_recall', label: '회수(A/S) 요청 · 승인', val: `${fmtNum(recallReq)} / ${fmtNum(approvedRecallCount)}건` }
         ];
 
-    box.innerHTML = cards.map(c => `
+    box.innerHTML = cards.map(c => {
+        const pulseCls = getMetricUpdateCls('kpi_' + c.key, c.val);
+        return `
         <div class="assign-kpi-card ${c.dark ? 'is-dark' : ''}">
             <span class="assign-kpi-label">${escHtml(c.label)}</span>
-            <strong class="assign-kpi-val">${escHtml(c.val)}</strong>
-        </div>
-    `).join('');
+            <strong class="assign-kpi-val tnum${pulseCls}">${escHtml(c.val)}</strong>
+        </div>`;
+    }).join('');
+
+    // 비차단 관리자 전용 수량 검산 배지 (시트 데이터 불일치 시 업무 중단 없이 최고관리자에게만 노출)
+    let badgeEl = document.getElementById('adminAllocationCheckBadge');
+    if (!audit.ok && _datumAdminExportCore.isVerifiedAdmin()) {
+        if (!badgeEl) {
+            badgeEl = document.createElement('div');
+            badgeEl.id = 'adminAllocationCheckBadge';
+            badgeEl.className = 'datum-assert-badge';
+            box.insertAdjacentElement('afterend', badgeEl);
+        }
+        badgeEl.innerHTML = `<span><span class="datum-dot datum-dot-danger" style="margin-right:6px;"></span>관리자 배분 검산 확인: ${escHtml(audit.issues.join(' / '))}</span><span style="font-size:11px; color:#666666;">업무 화면 정상 유지</span>`;
+    } else if (badgeEl) {
+        badgeEl.remove();
+    }
 }
 
 function buildLeaderMatrixData(baseList) {
@@ -891,6 +936,101 @@ function fileToBase64(file) {
     });
 }
 
+function loadImageElementFromFile(file) {
+    return new Promise((resolve, reject) => {
+        const objUrl = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+            try { URL.revokeObjectURL(objUrl); } catch (_) {}
+            resolve(img);
+        };
+        img.onerror = (err) => {
+            try { URL.revokeObjectURL(objUrl); } catch (_) {}
+            reject(err || new Error('이미지 디코딩 실패'));
+        };
+        img.src = objUrl;
+    });
+}
+
+async function preprocessUploadFileForGas(file, allowedExts, maxMb) {
+    const ext = String((file && file.name) || '').toLowerCase().split('.').pop() || '';
+    const rasterExts = ['jpg', 'jpeg', 'png', 'webp'];
+    const rawLimitMb = maxMb || 15;
+    const TRIGGER_BYTES = 3 * 1024 * 1024;
+    const MAX_LONG_EDGE = 2200;
+    const JPEG_QUALITY = 0.84;
+
+    // PDF 및 오디오(.m4a/.mp3/.wav) 등 비-래스터 파일은 변형 없이 원본 그대로 통과
+    if (!file || !rasterExts.includes(ext)) {
+        const chk = validateAssignUploadFile(file, allowedExts, rawLimitMb);
+        if (!chk.ok) return { ok: false, message: chk.message };
+        return {
+            ok: true,
+            compressed: false,
+            fileName: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            sizeBytes: file.size,
+            originalBytes: file.size,
+            base64: await fileToBase64(file)
+        };
+    }
+
+    // 래스터 이미지: 3MB 초과 또는 긴 변 2200px 초과 고해상도 촬영본만 Canvas 경량 전처리
+    let outFile = file;
+    let compressed = false;
+    try {
+        const img = await loadImageElementFromFile(file);
+        const origW = img.naturalWidth || img.width || 0;
+        const origH = img.naturalHeight || img.height || 0;
+        const longEdge = Math.max(origW, origH);
+        const needsResize = (file.size > TRIGGER_BYTES) || (longEdge > MAX_LONG_EDGE);
+
+        if (needsResize && origW > 0 && origH > 0) {
+            const scale = longEdge > MAX_LONG_EDGE ? (MAX_LONG_EDGE / longEdge) : 1;
+            const targetW = Math.max(1, Math.round(origW * scale));
+            const targetH = Math.max(1, Math.round(origH * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = targetW;
+            canvas.height = targetH;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillRect(0, 0, targetW, targetH);
+                ctx.drawImage(img, 0, 0, targetW, targetH);
+                const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', JPEG_QUALITY));
+                // 압축 결과가 원본보다 작을 때만 채택; 크거나 실패 시 원본 안전 폴백
+                if (blob && blob.size > 0 && blob.size < file.size) {
+                    const baseNoExt = file.name.replace(/\.[^.]+$/, '');
+                    outFile = new File([blob], `${baseNoExt}.jpg`, { type: 'image/jpeg' });
+                    compressed = true;
+                }
+            }
+        }
+    } catch (_) {
+        // Canvas 디코딩 예외 시 원본 파일로 즉시 안전 폴백
+        outFile = file;
+        compressed = false;
+    }
+
+    const finalChk = validateAssignUploadFile(outFile, allowedExts, rawLimitMb);
+    if (!finalChk.ok) return { ok: false, message: finalChk.message };
+
+    return {
+        ok: true,
+        compressed,
+        fileName: outFile.name,
+        mimeType: outFile.type || 'image/jpeg',
+        sizeBytes: outFile.size,
+        originalBytes: file.size,
+        base64: await fileToBase64(outFile)
+    };
+}
+
+window.__DATUM_ASSIGN_TOOLS__ = {
+    verifyAllocationTotals,
+    preprocessUploadFileForGas
+};
+
 // ============================================================================
 // 5. 팀장 배정 · 일괄 수량 배정 · 회수 액션
 // ============================================================================
@@ -934,11 +1074,11 @@ function openBatchAssignModal() {
     document.getElementById('batchMembersList').innerHTML = members.map((m, idx) => `
         <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 14px; border-bottom:1px solid #E5E5E5;">
             <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; font-weight:600;">
-                <input type="checkbox" class="batch-mem-chk datum-checkbox" data-idx="${idx}" data-uid="${escHtml(m.userId)}" checked>
+                <input type="checkbox" class="batch-mem-chk datum-checkbox" data-idx="${idx}" data-uid="${escHtml(m.userId)}" onchange="refreshBatchAvailablePool()" checked>
                 <span>${escHtml(m.name)} (${escHtml(m.userId)})</span>
             </label>
             <div style="display:flex; align-items:center; gap:6px;">
-                <input type="number" id="batchQty_${idx}" min="0" value="0" class="datum-input tnum" style="width:84px; min-height:36px; text-align:right;">
+                <input type="number" id="batchQty_${idx}" min="0" value="0" oninput="refreshBatchAvailablePool()" class="datum-input tnum" style="width:84px; min-height:36px; text-align:right;">
                 <span style="font-size:12px;">건</span>
             </div>
         </div>`).join('');
@@ -957,10 +1097,33 @@ function getBatchAvailableCount() {
     return allDBList.filter(d => !d.assignedMemberId && (!m || d.assignMonth === m) && (!p || d.productName === p)).length;
 }
 
+function getBatchRequestedTotal() {
+    let sum = 0;
+    document.querySelectorAll('.batch-mem-chk').forEach(c => {
+        if (!c.checked) return;
+        const idx = c.getAttribute('data-idx');
+        const qty = parseInt((document.getElementById(`batchQty_${idx}`) || {}).value || '0', 10) || 0;
+        if (qty > 0) sum += qty;
+    });
+    return sum;
+}
+
 function refreshBatchAvailablePool() {
     const cnt = getBatchAvailableCount();
+    const reqSum = getBatchRequestedTotal();
+    const remAfter = cnt - reqSum;
     const el = document.getElementById('batchAvailCount');
-    if (el) el.innerText = `${fmtNum(cnt)}건`;
+    if (el) {
+        const text = remAfter < 0
+            ? `${fmtNum(cnt)}건 (요청 ${fmtNum(reqSum)}건 · ${fmtNum(Math.abs(remAfter))}건 초과)`
+            : `${fmtNum(cnt)}건 (요청 ${fmtNum(reqSum)}건 · 배정 후 잔여 ${fmtNum(remAfter)}건)`;
+        el.innerText = text;
+        el.style.color = remAfter < 0 ? '#9B1C1C' : '#111111';
+    }
+    const submitBtn = document.getElementById('batchAssignSubmitBtn');
+    if (submitBtn && !submitBtn.innerText.includes('배정 중')) {
+        submitBtn.disabled = remAfter < 0;
+    }
 }
 
 function applyEqualSplitToBatch() {
@@ -980,17 +1143,35 @@ function applyEqualSplitToBatch() {
             if (rem > 0) rem--;
         }
     });
+    refreshBatchAvailablePool();
 }
 
 async function submitBatchAssign() {
     const allocations = [];
+    let requestedTotal = 0;
     document.querySelectorAll('.batch-mem-chk').forEach(c => {
         if (!c.checked) return;
         const idx = c.getAttribute('data-idx');
         const qty = parseInt((document.getElementById(`batchQty_${idx}`) || {}).value || '0', 10) || 0;
-        if (qty > 0) allocations.push({ memberId: c.getAttribute('data-uid'), qty });
+        if (qty > 0) {
+            allocations.push({ memberId: c.getAttribute('data-uid'), qty });
+            requestedTotal += qty;
+        }
     });
     if (!allocations.length) { alert("배정할 수량(1건 이상)을 입력해 주세요."); return; }
+
+    // 이중 프론트 수량 검산 차단: 미배정 잔여 초과 및 총 구매 수량 초과 원천 방지
+    const availablePool = getBatchAvailableCount();
+    if (requestedTotal > availablePool) {
+        alert(`배정 요청 합계(${fmtNum(requestedTotal)}건)가 현재 미배정 잔여 수량(${fmtNum(availablePool)}건)을 초과합니다. 수량을 조정해 주세요.`);
+        refreshBatchAvailablePool();
+        return;
+    }
+    const overallAudit = verifyAllocationTotals(allDBList);
+    if (overallAudit.assigned + requestedTotal > overallAudit.total) {
+        alert(`총 구매(입고) 수량(${fmtNum(overallAudit.total)}건)을 초과하여 배정할 수 없습니다.`);
+        return;
+    }
 
     const btn = document.getElementById('batchAssignSubmitBtn');
     btn.disabled = true;
@@ -1415,9 +1596,9 @@ async function submitSingleAsFromModal() {
         let fileBase64 = "", fileName = "", mimeType = "";
         if (fileInput && fileInput.files && fileInput.files.length > 0) {
             const f = fileInput.files[0];
-            const chk = validateAssignUploadFile(f, ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'm4a', 'mp3', 'wav'], 15);
-            if (!chk.ok) { alert(chk.message); return; }
-            fileName = f.name; mimeType = f.type; fileBase64 = await fileToBase64(f);
+            const pre = await preprocessUploadFileForGas(f, ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'm4a', 'mp3', 'wav'], 15);
+            if (!pre.ok) { alert(pre.message); return; }
+            fileName = pre.fileName; mimeType = pre.mimeType; fileBase64 = pre.base64;
         }
         await postGas({
             action: "submitAsRequest",
@@ -1462,9 +1643,9 @@ async function saveAllChanges() {
         let fileBase64 = "", fileName = "", mimeType = "";
         if (fileInput && fileInput.files && fileInput.files.length > 0) {
             const f = fileInput.files[0];
-            const chk = validateAssignUploadFile(f, ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'm4a', 'mp3', 'wav'], 15);
-            if (!chk.ok) { alert(`[${f.name}] ${chk.message}`); continue; }
-            fileName = f.name; mimeType = f.type; fileBase64 = await fileToBase64(f);
+            const pre = await preprocessUploadFileForGas(f, ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'm4a', 'mp3', 'wav'], 15);
+            if (!pre.ok) { alert(`[${f.name}] ${pre.message}`); continue; }
+            fileName = pre.fileName; mimeType = pre.mimeType; fileBase64 = pre.base64;
         }
         try {
             await postGas({

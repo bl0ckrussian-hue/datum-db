@@ -1098,3 +1098,42 @@ input[type="number"],
     font-size: 16px !important;
   }
 }
+
+/* [TOP 2 / 항목 14] 수치 변경 150ms 미세 하이라이트 & 관리자 검산 배지 (숫자 롤링 금지) */
+@keyframes datumValPulse {
+  0% { background-color: #EFECE6; opacity: 0.78; }
+  100% { background-color: transparent; opacity: 1; }
+}
+@keyframes datumValPulseDark {
+  0% { background-color: #2B2B2B; opacity: 0.82; }
+  100% { background-color: transparent; opacity: 1; }
+}
+.datum-val-updated {
+  animation: datumValPulse 150ms ease-out;
+  font-variant-numeric: tabular-nums;
+}
+.assign-kpi-card.is-dark .datum-val-updated {
+  animation: datumValPulseDark 150ms ease-out;
+}
+.datum-assert-badge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 9px 14px;
+  border: 1px solid #9B1C1C;
+  background: #FFF9F9;
+  color: #9B1C1C;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .datum-val-updated,
+  .assign-kpi-card.is-dark .datum-val-updated {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -5,3 +5,8 @@ android_tocall_app/
 .env
 *.bak
 _safe_snapshots/
+.datum_memory/
+datum_ops_prompts.md
+datum_diff_audit.py
+datum_2stage_gate.py
+datum_audit_report*.json

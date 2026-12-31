@@ -309,6 +309,95 @@ function fileToBase64(file) {
     });
 }
 
+function loadImageForMarketerPrep(file) {
+    return new Promise((resolve, reject) => {
+        const objUrl = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+            try { URL.revokeObjectURL(objUrl); } catch (_) {}
+            resolve(img);
+        };
+        img.onerror = (err) => {
+            try { URL.revokeObjectURL(objUrl); } catch (_) {}
+            reject(err || new Error('이미지 디코딩 실패'));
+        };
+        img.src = objUrl;
+    });
+}
+
+async function preprocessMarketerDocFile(file, allowedExts, maxMb) {
+    const ext = String((file && file.name) || '').toLowerCase().split('.').pop() || '';
+    const rasterExts = ['jpg', 'jpeg', 'png', 'webp'];
+    const limitMb = maxMb || 15;
+    const TRIGGER_BYTES = 3 * 1024 * 1024;
+    const MAX_LONG_EDGE = 2200;
+    const JPEG_QUALITY = 0.84;
+
+    // PDF 문서·비이미지 파일은 변형 없이 원본 그대로 통과
+    if (!file || !rasterExts.includes(ext)) {
+        const chk = validateClientUploadFile(file, allowedExts, limitMb);
+        if (!chk.ok) return { ok: false, message: chk.message };
+        return {
+            ok: true,
+            compressed: false,
+            fileName: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            sizeBytes: file.size,
+            originalBytes: file.size,
+            base64: await fileToBase64(file)
+        };
+    }
+
+    // 3MB 초과 또는 긴 변 2200px 초과 고해상도 촬영본만 Canvas 경량화(실패·용량 증가 시 원본 폴백)
+    let outFile = file;
+    let compressed = false;
+    try {
+        const img = await loadImageForMarketerPrep(file);
+        const origW = img.naturalWidth || img.width || 0;
+        const origH = img.naturalHeight || img.height || 0;
+        const longEdge = Math.max(origW, origH);
+        const needsResize = (file.size > TRIGGER_BYTES) || (longEdge > MAX_LONG_EDGE);
+        if (needsResize && origW > 0 && origH > 0) {
+            const scale = longEdge > MAX_LONG_EDGE ? (MAX_LONG_EDGE / longEdge) : 1;
+            const targetW = Math.max(1, Math.round(origW * scale));
+            const targetH = Math.max(1, Math.round(origH * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = targetW;
+            canvas.height = targetH;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillRect(0, 0, targetW, targetH);
+                ctx.drawImage(img, 0, 0, targetW, targetH);
+                const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', JPEG_QUALITY));
+                if (blob && blob.size > 0 && blob.size < file.size) {
+                    const baseNoExt = file.name.replace(/\.[^.]+$/, '');
+                    outFile = new File([blob], `${baseNoExt}.jpg`, { type: 'image/jpeg' });
+                    compressed = true;
+                }
+            }
+        }
+    } catch (_) {
+        outFile = file;
+        compressed = false;
+    }
+
+    const finalChk = validateClientUploadFile(outFile, allowedExts, limitMb);
+    if (!finalChk.ok) return { ok: false, message: finalChk.message };
+
+    return {
+        ok: true,
+        compressed,
+        fileName: outFile.name,
+        mimeType: outFile.type || 'image/jpeg',
+        sizeBytes: outFile.size,
+        originalBytes: file.size,
+        base64: await fileToBase64(outFile)
+    };
+}
+
+window.__DATUM_PRODUCTS_TOOLS__ = { preprocessMarketerDocFile };
+
 async function submitMarketerVerification(e) {
     e.preventDefault();
     if (!loggedUser || !loggedUser.userId) {
@@ -327,18 +416,16 @@ async function submitMarketerVerification(e) {
     const bizFile = bizFileEl.files[0];
     const consentFile = consentFileEl.files[0];
     const allowedDocExts = ['pdf', 'jpg', 'jpeg', 'png', 'webp'];
-    const chkBiz = validateClientUploadFile(bizFile, allowedDocExts, 10);
-    if (!chkBiz.ok) { alert("[사업자등록증] " + chkBiz.message); return; }
-    const chkCon = validateClientUploadFile(consentFile, allowedDocExts, 10);
-    if (!chkCon.ok) { alert("[제3자동의 증빙] " + chkCon.message); return; }
 
     const btn = document.getElementById('mktApplyBtn');
     btn.disabled = true;
-    btn.innerText = "증빙서류 업로드 및 접수 중...";
+    btn.innerText = "증빙서류 전처리 및 업로드 중...";
 
     try {
-        const bizBase64 = await fileToBase64(bizFile);
-        const consentBase64 = await fileToBase64(consentFile);
+        const bizPre = await preprocessMarketerDocFile(bizFile, allowedDocExts, 15);
+        if (!bizPre.ok) { alert("[사업자등록증] " + bizPre.message); return; }
+        const conPre = await preprocessMarketerDocFile(consentFile, allowedDocExts, 15);
+        if (!conPre.ok) { alert("[제3자동의 증빙] " + conPre.message); return; }
 
         const res = await fetch(USER_DB_URL, {
             method: 'POST',
@@ -355,12 +442,12 @@ async function submitMarketerVerification(e) {
                 bizNo: document.getElementById('mktBizNo').value.trim(),
                 mediaDesc: document.getElementById('mktMediaDesc').value.trim(),
                 consentDesc: document.getElementById('mktConsentDesc').value,
-                bizFileBase64: bizBase64,
-                bizFileName: bizFile.name,
-                bizMimeType: bizFile.type,
-                consentFileBase64: consentBase64,
-                consentFileName: consentFile.name,
-                consentMimeType: consentFile.type
+                bizFileBase64: bizPre.base64,
+                bizFileName: bizPre.fileName,
+                bizMimeType: bizPre.mimeType,
+                consentFileBase64: conPre.base64,
+                consentFileName: conPre.fileName,
+                consentMimeType: conPre.mimeType
             })
         });
         const data = await res.json();

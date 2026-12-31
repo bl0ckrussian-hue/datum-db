@@ -1009,4 +1009,64 @@ function initSecurityAndRestore() {
     startIdleTimer();
 }
 
+// 공용 클라이언트 이미지 경량 전처리 유틸리티 (3MB 또는 긴 변 2200px 초과 래스터만 리사이징 · PDF/오디오 원본 통과 · 실패 시 원본 폴백)
+window.preprocessDatumUploadFile = async function preprocessDatumUploadFile(file, allowedExts, maxMb) {
+    const ext = String((file && file.name) || '').toLowerCase().split('.').pop() || '';
+    const allowed = Array.isArray(allowedExts) ? allowedExts : ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'm4a', 'mp3', 'wav'];
+    const blocked = ['html', 'htm', 'svg', 'js', 'mjs', 'exe', 'bat', 'cmd', 'sh', 'php', 'jsp', 'asp'];
+    const limitBytes = (maxMb || 15) * 1024 * 1024;
+    if (!file || !file.name) return { ok: false, message: '파일을 선택해 주세요.' };
+    const segs = file.name.toLowerCase().split('.');
+    if (segs.length < 2 || segs.slice(1).some(s => blocked.includes(s)) || !allowed.includes(ext)) {
+        return { ok: false, message: `허용된 파일 형식(${allowed.join(', ')})만 업로드할 수 있습니다.` };
+    }
+    const readB64 = (f) => new Promise((res, rej) => {
+        const r = new FileReader();
+        r.onload = () => res(String(r.result || '').split(',')[1] || '');
+        r.onerror = rej;
+        r.readAsDataURL(f);
+    });
+    const rasterExts = ['jpg', 'jpeg', 'png', 'webp'];
+    if (!rasterExts.includes(ext)) {
+        if (file.size > limitBytes) return { ok: false, message: `파일 용량은 ${maxMb || 15}MB 이하만 가능합니다.` };
+        return { ok: true, compressed: false, fileName: file.name, mimeType: file.type || 'application/octet-stream', sizeBytes: file.size, originalBytes: file.size, base64: await readB64(file) };
+    }
+    let outFile = file;
+    let compressed = false;
+    try {
+        const objUrl = URL.createObjectURL(file);
+        const img = await new Promise((res, rej) => {
+            const im = new Image();
+            im.onload = () => { try { URL.revokeObjectURL(objUrl); } catch (_) {} res(im); };
+            im.onerror = (e) => { try { URL.revokeObjectURL(objUrl); } catch (_) {} rej(e); };
+            im.src = objUrl;
+        });
+        const w = img.naturalWidth || img.width || 0;
+        const h = img.naturalHeight || img.height || 0;
+        const longEdge = Math.max(w, h);
+        if ((file.size > 3 * 1024 * 1024 || longEdge > 2200) && w > 0 && h > 0) {
+            const scale = longEdge > 2200 ? (2200 / longEdge) : 1;
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(w * scale));
+            canvas.height = Math.max(1, Math.round(h * scale));
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.84));
+                if (blob && blob.size > 0 && blob.size < file.size) {
+                    outFile = new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+                    compressed = true;
+                }
+            }
+        }
+    } catch (_) {
+        outFile = file;
+        compressed = false;
+    }
+    if (outFile.size > limitBytes) return { ok: false, message: `파일 용량은 ${maxMb || 15}MB 이하만 가능합니다.` };
+    return { ok: true, compressed, fileName: outFile.name, mimeType: outFile.type || 'image/jpeg', sizeBytes: outFile.size, originalBytes: file.size, base64: await readB64(outFile) };
+};
+
 document.addEventListener('DOMContentLoaded', initSecurityAndRestore);

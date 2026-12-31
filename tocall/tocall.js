@@ -381,20 +381,91 @@
         const list = state.pointsLedger.filter(p => p.category === '프로그램사용' || p.category === '프로그램충전');
         const charged = list.filter(p => p.amount > 0).reduce((a, p) => a + p.amount, 0);
         const used = list.filter(p => p.amount < 0).reduce((a, p) => a + Math.abs(p.amount), 0);
-        return { charged, used, remain: Math.max(0, charged - used) };
+        return { charged, used, remain: Math.max(0, charged - used), rawRemain: charged - used };
+    }
+
+    // [TOP 2 / 항목 14] 관리자 권한 판별 · 정산/원장 자동 검산 · 150ms 변경 수치 하이라이트
+    const prevMetricSnapshot = new Map();
+
+    function isToCallAdminRole() {
+        const u = getToCallUser();
+        const role = String(u.role || '').trim();
+        return ['최고관리자', '지사장', '관리자', '부서담당'].includes(role);
+    }
+
+    function renderLedgerAssertBanner(key, issues) {
+        if (!issues || !issues.length || !isToCallAdminRole()) return '';
+        return `<div id="tcAssertBanner_${esc(key)}" class="tc-assert-banner" role="status">
+            <span>관리자 검산 확인: ${esc(issues.join(' / '))}</span>
+            <span style="font-size:11px; color:#666666;">비차단 알림 · 원장 점검 권장</span>
+        </div>`;
+    }
+
+    function computePointsLedgerAudit() {
+        const all = Array.isArray(state.pointsLedger) ? state.pointsLedger : [];
+        const totalCharged = all.filter(p => Number(p.amount || 0) > 0).reduce((a, p) => a + Number(p.amount || 0), 0);
+        const totalDeducted = all.filter(p => Number(p.amount || 0) < 0).reduce((a, p) => a + Math.abs(Number(p.amount || 0)), 0);
+        const expectedNet = totalCharged - totalDeducted;
+        const currentBal = getCurrentPoints();
+        const issues = [];
+        if (all.length > 0 && Math.abs(currentBal - expectedNet) >= 1) {
+            issues.push(`현재 잔액(${fmtNum(currentBal)}P) ≠ 총 충전(${fmtNum(totalCharged)}P) - 총 차감(${fmtNum(totalDeducted)}P) [차이 ${fmtNum(Math.abs(currentBal - expectedNet))}P]`);
+        }
+        for (let i = 1; i < all.length; i++) {
+            const prevBal = Number(all[i - 1].balance || 0);
+            const delta = Number(all[i].amount || 0);
+            const curBal = Number(all[i].balance || 0);
+            if (Math.abs((prevBal + delta) - curBal) >= 1) {
+                issues.push(`원장 ${i + 1}행 잔액 연속성 불일치 (기대 ${fmtNum(prevBal + delta)}P vs 기록 ${fmtNum(curBal)}P)`);
+                break;
+            }
+        }
+        return { ok: issues.length === 0, totalCharged, totalDeducted, expectedNet, currentBal, issues };
+    }
+
+    function pulseIfChangedEl(el, metricKey, nextText) {
+        if (!el) return;
+        const nextStr = String(nextText);
+        const prev = prevMetricSnapshot.get(metricKey);
+        el.textContent = nextStr;
+        prevMetricSnapshot.set(metricKey, nextStr);
+        if (prev !== undefined && prev !== nextStr) {
+            el.classList.remove('tc-val-updated');
+            void el.offsetWidth;
+            el.classList.add('tc-val-updated');
+        }
+    }
+
+    function applyWorkspaceMetricHighlights(rootEl) {
+        if (!rootEl) return;
+        rootEl.querySelectorAll('[data-metric-key]').forEach(el => {
+            const key = el.getAttribute('data-metric-key');
+            if (!key) return;
+            const nextStr = (el.textContent || '').trim();
+            const prev = prevMetricSnapshot.get(key);
+            prevMetricSnapshot.set(key, nextStr);
+            if (prev !== undefined && prev !== nextStr) {
+                el.classList.add('tc-val-updated');
+            }
+        });
     }
 
     function updateBadges() {
-        const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-        setTxt('navBadgeOnline', `${state.staff.filter(s => !s.blocked && s.status !== '오프라인').length}명`);
-        setTxt('navBadgeRec', String(state.calls.filter(c => c.hasRecording).length));
-        setTxt('navBadgeRecp', String(state.calls.filter(c => c.resultCode === '200').length));
-        setTxt('navBadgeBlk', String(state.blacklist.length));
+        const setTxt = (id, v, pulseKey) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            if (pulseKey) pulseIfChangedEl(el, pulseKey, v);
+            else el.textContent = v;
+        };
+        setTxt('navBadgeOnline', `${state.staff.filter(s => !s.blocked && s.status !== '오프라인').length}명`, 'hdr_online');
+        setTxt('navBadgeRec', String(state.calls.filter(c => c.hasRecording).length), 'hdr_rec');
+        setTxt('navBadgeRecp', String(state.calls.filter(c => c.resultCode === '200').length), 'hdr_recp');
+        setTxt('navBadgeBlk', String(state.blacklist.length), 'hdr_blk');
 
         const meta = MENU_META[currentMenu] || { group: '운영 현황', title: '모니터링' };
         setTxt('tcBreadcrumb', `${meta.group} > ${meta.title}`);
-        setTxt('tcHdrRemainPt', `잔여포인트: ${fmtNum(getCurrentPoints())}점`);
-        setTxt('tcHdrProgPt', `프로그램포인트: ${fmtNum(getProgramPointsSummary().remain)}점`);
+        setTxt('tcHdrRemainPt', `잔여포인트: ${fmtNum(getCurrentPoints())}점`, 'hdr_remain_pt');
+        setTxt('tcHdrProgPt', `프로그램포인트: ${fmtNum(getProgramPointsSummary().remain)}점`, 'hdr_prog_pt');
         setTxt('tcHdrToday', todayWithWeekday());
 
         const apkVer = state.latestApk ? cleanVersionText(state.latestApk.version, CFG.APK_VERSION) : cleanVersionText(state.settings.appLatestVersion, CFG.APK_VERSION);
@@ -949,7 +1020,7 @@
                 <button type="submit" class="tc-btn tc-btn-xs">검색</button>
                 <button type="button" onclick="ToCallApp.resetMonitorFilter()" class="tc-btn tc-btn-secondary tc-btn-xs">초기화</button>
             </form>
-            <div class="tc-kpi-grid">${kpis.map(k => `<div class="tc-kpi-card ${k.dark ? 'is-dark' : ''}"><span class="tc-kpi-label">${esc(k.label)}</span><strong class="tc-kpi-val">${esc(k.val)}</strong><span class="tc-kpi-sub">${esc(k.sub)}</span></div>`).join('')}</div>
+            <div class="tc-kpi-grid">${kpis.map((k, idx) => `<div class="tc-kpi-card ${k.dark ? 'is-dark' : ''}"><span class="tc-kpi-label">${esc(k.label)}</span><strong class="tc-kpi-val tnum" data-metric-key="mon_kpi_${idx}">${esc(k.val)}</strong><span class="tc-kpi-sub">${esc(k.sub)}</span></div>`).join('')}</div>
             <div class="tc-card">
                 <div class="tc-card-head"><h2 class="tc-card-title">상담원 현재 상태 카드</h2><span class="tnum" style="font-size:12px; color:#666666;">오프라인 · 대기 · 발신중 · 통화중 · 후처리</span></div>
                 ${agentCardsHtml}
@@ -1049,6 +1120,18 @@
         const cmpRows = buildStatGroupRows('campaign');
         const agentRows = buildStatGroupRows('agent');
 
+        // [02. 통계확인] 행·열 합계 자동 검산 (1건 이상 차이 시 관리자 비차단 알림)
+        const statIssues = [];
+        if (succ + fail !== total) statIssues.push(`성공(${succ})+실패(${fail}) ≠ 총 통화(${total})`);
+        const sumRows = (arr) => arr.reduce((a, r) => a + Number(r.total || 0), 0);
+        if (sumRows(branchRows) !== total) statIssues.push(`지사별 합계(${sumRows(branchRows)}건) ≠ 총 통화(${total}건)`);
+        if (sumRows(cmpRows) !== total) statIssues.push(`캠페인별 합계(${sumRows(cmpRows)}건) ≠ 총 통화(${total}건)`);
+        if (sumRows(agentRows) !== total) statIssues.push(`담당자별 합계(${sumRows(agentRows)}건) ≠ 총 통화(${total}건)`);
+        branchRows.forEach(r => {
+            const codeSum = r.c200 + r.c230 + r.c220 + r.c420 + r.c430 + r.c400 + r.c410 + r.c210;
+            if (codeSum !== r.total) statIssues.push(`${r.key} 결과열 합계(${codeSum}) ≠ 행 합계(${r.total})`);
+        });
+
         const badgeDefs = ['전체', '정상통화'].concat(RESULT_CODES.map(r => r.label));
         const badgeCount = (lbl) => {
             if (lbl === '전체') return state.calls.length;
@@ -1067,13 +1150,14 @@
                 <button type="button" onclick="ToCallApp.exportStatsExcel()" class="tc-btn tc-btn-xs">엑셀 다운로드</button>
                 ${renderPageSizeSelect('stats', false)}
             `)}
+            ${renderLedgerAssertBanner('stats', statIssues)}
             <div class="tc-summary-strip">
-                <span>총 통화: <strong>${fmtNum(total)}건</strong></span>
-                <span>성공 / 실패: <strong>${fmtNum(succ)} / ${fmtNum(fail)}건</strong></span>
-                <span>접수전환율: <strong>${recpRate}%</strong></span>
-                <span>대상수: <strong>${fmtNum(recpCnt)}건</strong></span>
-                <span>DB전환수: <strong>${fmtNum(dbConvCnt)}건</strong></span>
-                <span>DB전환율: <strong>${dbConvRate}%</strong></span>
+                <span>총 통화: <strong data-metric-key="stat_total">${fmtNum(total)}건</strong></span>
+                <span>성공 / 실패: <strong data-metric-key="stat_sf">${fmtNum(succ)} / ${fmtNum(fail)}건</strong></span>
+                <span>접수전환율: <strong data-metric-key="stat_recprate">${recpRate}%</strong></span>
+                <span>대상수: <strong data-metric-key="stat_recp">${fmtNum(recpCnt)}건</strong></span>
+                <span>DB전환수: <strong data-metric-key="stat_dbconv">${fmtNum(dbConvCnt)}건</strong></span>
+                <span>DB전환율: <strong data-metric-key="stat_dbconvrate">${dbConvRate}%</strong></span>
             </div>
             ${renderStatTable('지사별 통계', branchRows)}
             ${renderStatTable('캠페인별 통계', cmpRows)}
@@ -1845,6 +1929,20 @@
             return { branch: s.branch || state.branchName, name: s.name, callerNo: s.callerNo || '-', activeDays, paid: aPaid, phoneFee: pFee, total: aPaid + pFee };
         });
 
+        // [13. 사용 금액] 지사·직원별 합계 자동 검산 (1원 이상 차이 시 관리자 비차단 알림)
+        const billingIssues = [];
+        if (Math.abs(grandTotal - (monthPaid + monthProg + phoneFeeTotal)) >= 1) {
+            billingIssues.push(`총 사용금액(${fmtNum(grandTotal)}원) ≠ 항목 합계(${fmtNum(monthPaid + monthProg + phoneFeeTotal)}원)`);
+        }
+        const sumAgentPaid = agentBilling.reduce((a, r) => a + r.paid, 0);
+        if (agentBilling.length > 0 && Math.abs(monthPaid - sumAgentPaid) >= 1) {
+            billingIssues.push(`유료 DB 합계(${fmtNum(monthPaid)}원) vs 직원별 유료 DB 합계(${fmtNum(sumAgentPaid)}원) 차이 ${fmtNum(Math.abs(monthPaid - sumAgentPaid))}원`);
+        }
+        const sumAgentPhone = agentBilling.reduce((a, r) => a + r.phoneFee, 0);
+        if (agentBilling.length > 0 && Math.abs(phoneFeeTotal - sumAgentPhone) >= 1) {
+            billingIssues.push(`전화기 사용료(${fmtNum(phoneFeeTotal)}원) vs 직원별 합계(${fmtNum(sumAgentPhone)}원) 차이 ${fmtNum(Math.abs(phoneFeeTotal - sumAgentPhone))}원`);
+        }
+
         return `
             ${pageHeaderHtml('billing_amount', `
                 <button type="button" onclick="ToCallApp.shiftBillingMonth(-1)" class="tc-btn tc-btn-secondary tc-btn-xs">전달</button>
@@ -1852,11 +1950,12 @@
                 <button type="button" onclick="ToCallApp.shiftBillingMonth(1)" class="tc-btn tc-btn-secondary tc-btn-xs">다음 달</button>
                 <button type="button" onclick="ToCallApp.syncLiveNow()" class="tc-btn tc-btn-xs">새로 계산</button>
             `)}
+            ${renderLedgerAssertBanner('billing_amount', billingIssues)}
             <div class="tc-kpi-grid" style="grid-template-columns:repeat(auto-fit, minmax(210px, 1fr));">
-                <div class="tc-kpi-card is-dark"><span class="tc-kpi-label">사용 금액 합계</span><strong class="tc-kpi-val">${fmtNum(grandTotal)}원</strong><span class="tc-kpi-sub">부가세 10% 별도</span></div>
-                <div class="tc-kpi-card"><span class="tc-kpi-label">유료 DB 사용</span><strong class="tc-kpi-val">${fmtNum(monthPaid)}원</strong><span class="tc-kpi-sub">${yr}년 ${mo}월 누적</span></div>
-                <div class="tc-kpi-card"><span class="tc-kpi-label">프로그램 사용료</span><strong class="tc-kpi-val">${fmtNum(monthProg)}원</strong><span class="tc-kpi-sub">월 정산 반영분</span></div>
-                <div class="tc-kpi-card"><span class="tc-kpi-label">전화기 사용료</span><strong class="tc-kpi-val">${fmtNum(phoneFeeTotal)}원</strong><span class="tc-kpi-sub">고유 발신번호 ${phoneKeys.length}대 일할 · VAT 별도</span></div>
+                <div class="tc-kpi-card is-dark"><span class="tc-kpi-label">사용 금액 합계</span><strong class="tc-kpi-val tnum" data-metric-key="bill_grand">${fmtNum(grandTotal)}원</strong><span class="tc-kpi-sub">부가세 10% 별도</span></div>
+                <div class="tc-kpi-card"><span class="tc-kpi-label">유료 DB 사용</span><strong class="tc-kpi-val tnum" data-metric-key="bill_paid">${fmtNum(monthPaid)}원</strong><span class="tc-kpi-sub">${yr}년 ${mo}월 누적</span></div>
+                <div class="tc-kpi-card"><span class="tc-kpi-label">프로그램 사용료</span><strong class="tc-kpi-val tnum" data-metric-key="bill_prog">${fmtNum(monthProg)}원</strong><span class="tc-kpi-sub">월 정산 반영분</span></div>
+                <div class="tc-kpi-card"><span class="tc-kpi-label">전화기 사용료</span><strong class="tc-kpi-val tnum" data-metric-key="bill_phone">${fmtNum(phoneFeeTotal)}원</strong><span class="tc-kpi-sub">고유 발신번호 ${phoneKeys.length}대 일할 · VAT 별도</span></div>
             </div>
             <div class="tc-card">
                 <div class="tc-card-head"><h2 class="tc-card-title">① 지사 사용 금액</h2><span style="font-size:11.5px; color:#666666;">그달 발신 고유 번호 1개 = 1대 일할 계산 · 부가세 10% 별도</span></div>
@@ -1881,16 +1980,23 @@
         const list = state.pointsLedger.filter(p => p.category === '프로그램사용' || p.category === '프로그램충전');
         const pg = paginateList(list.slice().reverse(), 'program_points');
         const sum = getProgramPointsSummary();
+        const progIssues = [];
+        if (sum.rawRemain < 0) {
+            progIssues.push(`프로그램 포인트 초과 차감 감지 (총 충전 ${fmtNum(sum.charged)}P - 총 사용 ${fmtNum(sum.used)}P = ${fmtNum(sum.rawRemain)}P)`);
+        }
+        const ledgerAudit = computePointsLedgerAudit();
+        if (!ledgerAudit.ok) progIssues.push(ledgerAudit.issues[0]);
         return `
             ${pageHeaderHtml('program_points', `
                 <button type="button" onclick="ToCallApp.processMonthlyProgramFee()" class="tc-btn tc-btn-xs">월 사용료 처리</button>
                 <button type="button" onclick="ToCallApp.exportProgramPointsExcel()" class="tc-btn tc-btn-outline tc-btn-xs">엑셀 다운로드</button>
                 ${renderPageSizeSelect('program_points', false)}
             `)}
+            ${renderLedgerAssertBanner('program_points', progIssues)}
             <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                <span class="tc-tag tnum">총 충전: ${fmtNum(sum.charged)}P</span>
-                <span class="tc-tag tc-tag-surface tnum">총 사용: ${fmtNum(sum.used)}P</span>
-                <span class="tc-tag tc-tag-dark tnum">남은 포인트: ${fmtNum(sum.remain)}P</span>
+                <span class="tc-tag tnum" data-metric-key="prog_charged">총 충전: ${fmtNum(sum.charged)}P</span>
+                <span class="tc-tag tc-tag-surface tnum" data-metric-key="prog_used">총 사용: ${fmtNum(sum.used)}P</span>
+                <span class="tc-tag tc-tag-dark tnum" data-metric-key="prog_remain">남은 포인트: ${fmtNum(sum.remain)}P</span>
             </div>
             <div class="tc-table-wrap"><table class="tc-table">
                 <thead><tr><th>정산일시</th><th>지사</th><th>구분</th><th class="num">변동 포인트</th><th class="num">잔액</th><th>산출 내역</th></tr></thead>
@@ -1974,6 +2080,7 @@
         const pg = paginateList(list.slice().reverse(), 'points_ledger');
         const periodCharged = list.filter(p => p.amount > 0).reduce((a, p) => a + p.amount, 0);
         const periodDeducted = list.filter(p => p.amount < 0).reduce((a, p) => a + Math.abs(p.amount), 0);
+        const ledgerAudit = computePointsLedgerAudit();
 
         const agentDeduct = {};
         state.paidDbStats.forEach(p => {
@@ -1988,11 +2095,12 @@
                 <button type="button" onclick="ToCallApp.exportPointsLedgerExcel()" class="tc-btn tc-btn-xs">엑셀 다운로드</button>
                 ${renderPageSizeSelect('points_ledger', false)}
             `)}
+            ${renderLedgerAssertBanner('points_ledger', ledgerAudit.issues)}
             <div class="tc-kpi-grid" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));">
-                <div class="tc-kpi-card is-dark"><span class="tc-kpi-label">현재 잔액</span><strong class="tc-kpi-val">${fmtNum(getCurrentPoints())}P</strong><span class="tc-kpi-sub">1P = 1원</span></div>
-                <div class="tc-kpi-card"><span class="tc-kpi-label">조회 기간 충전</span><strong class="tc-kpi-val">+${fmtNum(periodCharged)}P</strong><span class="tc-kpi-sub">충전 합계</span></div>
-                <div class="tc-kpi-card"><span class="tc-kpi-label">조회 기간 차감</span><strong class="tc-kpi-val">-${fmtNum(periodDeducted)}P</strong><span class="tc-kpi-sub">사용·차감 합계</span></div>
-                <div class="tc-kpi-card"><span class="tc-kpi-label">원장 내역</span><strong class="tc-kpi-val">${fmtNum(list.length)}건</strong><span class="tc-kpi-sub">조회 기간 거래 수</span></div>
+                <div class="tc-kpi-card is-dark"><span class="tc-kpi-label">현재 잔액</span><strong class="tc-kpi-val tnum" data-metric-key="pt_bal">${fmtNum(getCurrentPoints())}P</strong><span class="tc-kpi-sub">1P = 1원</span></div>
+                <div class="tc-kpi-card"><span class="tc-kpi-label">조회 기간 충전</span><strong class="tc-kpi-val tnum" data-metric-key="pt_chg">+${fmtNum(periodCharged)}P</strong><span class="tc-kpi-sub">충전 합계</span></div>
+                <div class="tc-kpi-card"><span class="tc-kpi-label">조회 기간 차감</span><strong class="tc-kpi-val tnum" data-metric-key="pt_ded">-${fmtNum(periodDeducted)}P</strong><span class="tc-kpi-sub">사용·차감 합계</span></div>
+                <div class="tc-kpi-card"><span class="tc-kpi-label">원장 내역</span><strong class="tc-kpi-val tnum" data-metric-key="pt_cnt">${fmtNum(list.length)}건</strong><span class="tc-kpi-sub">조회 기간 거래 수</span></div>
             </div>
             <div class="tc-filter-bar">
                 <input type="date" id="ptFrom" value="${esc(ui.points.from)}" class="tc-input tnum">
@@ -2085,6 +2193,7 @@
         const ws = document.getElementById('tcWorkspace');
         if (!ws) return;
         ws.innerHTML = (RENDERERS[currentMenu] || renderMonitoring)();
+        applyWorkspaceMetricHighlights(ws);
         updateBadges();
     }
 
@@ -2796,6 +2905,6 @@
         setDialerMode: (mode) => { if (dialer.phase === 'calling' || dialer.phase === 'after_call') { alert('통화 중에는 모드를 바꿀 수 없습니다.'); return; } clearDialerTimers(); dialer.mode = mode; dialer.statusText = mode === 'auto' ? '자동발신 모드' : '수동발신 모드'; renderCurrent(); },
         exportStatsExcel, exportRecordingsExcel, exportReceptionsExcel, exportBlacklistExcel,
         exportStaffExcel, exportOwnDbExcel, exportOwnFilesExcel, exportProgramPointsExcel,
-        exportPointsLedgerExcel, exportLoginLogsExcel, sanitizeCsvCell
+        exportPointsLedgerExcel, exportLoginLogsExcel, sanitizeCsvCell, computePointsLedgerAudit
     };
 })(window);

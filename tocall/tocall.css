@@ -724,3 +724,41 @@ html, body {
   .tc-brand-name { display: none; }
   input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea { font-size: 16px !important; }
 }
+
+/* [TOP 2 / 항목 14] 실시간 수치 변경 150ms 미세 하이라이트 & 원장 검산 배지 (숫자 롤링 금지) */
+@keyframes tcValPulse {
+  0% { background-color: #ECECE8; opacity: 0.78; }
+  100% { background-color: transparent; opacity: 1; }
+}
+@keyframes tcValPulseDark {
+  0% { background-color: #2B2B2B; opacity: 0.82; }
+  100% { background-color: transparent; opacity: 1; }
+}
+.tc-val-updated {
+  animation: tcValPulse 150ms ease-out;
+  font-variant-numeric: tabular-nums;
+}
+.tc-kpi-card.is-dark .tc-val-updated {
+  animation: tcValPulseDark 150ms ease-out;
+}
+.tc-assert-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border: 1px solid #9B1C1C;
+  background: #FFF9F9;
+  color: #9B1C1C;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tc-val-updated,
+  .tc-kpi-card.is-dark .tc-val-updated {
+    animation: none !important;
+    transition: none !important;
+  }
+}
